@@ -139,11 +139,12 @@ fun calculateScreenValues(buffer: GpsBuffer,
         powerBattery = ((lastPoint.powerBattery)?:point.powerBattery)?:previousPoint.powerBattery,
         averagePowerTorque = if (point.durationForPowerTorqueAverage == 0L ) null else ((point.totalForPowerTorqueAverage)?:0.0)/point.durationForPowerTorqueAverage,
         totalPower = point.totalPower,
-
-        outTemperature = ((lastPoint.outTemperature)?:point.outTemperature)?:previousPoint.outTemperature,
+        uncorrectedOutTemperature = (point.outTemperature)?:previousPoint.outTemperature,
+        outTemperature = (point.correctedOutTemperature)?:previousPoint.correctedOutTemperature,
         outHumidity = ((lastPoint.outHumidity)?:point.outHumidity)?:previousPoint.outHumidity,
         maxOutTemperature = point.maxOutTemperature,
         minOutTemperature = point.minOutTemperature,
+        irradiance = point.correctedIrradiance,
         environmentBattery = ((lastPoint.environmentBattery)?:point.environmentBattery)?:previousPoint.environmentBattery,
 
         cadence = if(lastPoint.cadence != null || point.cadence != null || previousPoint.cadence != null) ((lastPoint.cadence)?:point.cadence)?:previousPoint.cadence

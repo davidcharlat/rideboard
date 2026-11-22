@@ -110,11 +110,13 @@ data class ScreenValues(
     val averagePowerTorque: Double? = null,
 
     val outTemperature: Float? = null,
+    val uncorrectedOutTemperature: Float? = null,
     val outHumidity: Float? = null,
     val maxOutTemperature: Float? = null,
     val minOutTemperature: Float? = null,
     val avgOutTemperature: Float? = null,
     val environmentBattery: Int? = null,
+    val irradiance: Float? = null,
 
     val cadence: Int? = null,
     val maxCadence: Int? = null,

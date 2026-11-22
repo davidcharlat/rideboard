@@ -651,6 +651,16 @@ private fun SensorsPage(onBack: () -> Unit) {
     val context = LocalContext.current
     var delaySeconds by remember { mutableStateOf(AppSettings.envRescanSeconds.coerceIn(5, 300).toFloat()) }
     var correction by remember { mutableStateOf(AppSettings.tempCorrection) }
+    var radiation by remember { mutableStateOf(AppSettings.tempRadiationSensibility) }
+    var wind by remember { mutableStateOf(AppSettings.tempWindSensibility) }
+    var timeConstant by remember { mutableStateOf(AppSettings.tempTimeConstant) }
+
+    fun setTimeConstant(newValue: Int) {
+        val v = newValue.coerceIn(1, 900)
+        timeConstant = v
+        AppSettings.tempTimeConstant = v
+        AppSettings.save(context)
+    }
 
     fun setCorrection(newValue: Float) {
         val rounded = (Math.round(newValue * 10f) / 10f).coerceIn(-20f, 20f)
@@ -715,6 +725,55 @@ private fun SensorsPage(onBack: () -> Unit) {
                         "Elle ne modifie pas les sorties déjà enregistrées.",
                 style = MaterialTheme.typography.bodySmall
             )
+
+            HorizontalDivider()
+
+            Text("Réglages avancés du thermomètre", style = MaterialTheme.typography.titleMedium)
+
+            SensibilitySlider(
+                label = "Sensibilité au rayonnement",
+                value = radiation,
+                onValueChange = { radiation = it },
+                onValueChangeFinished = {
+                    AppSettings.tempRadiationSensibility = radiation
+                    AppSettings.save(context)
+                },
+                help = "0 = sonde parfaitement protégée du soleil. Plus la valeur est grande, plus la sonde chauffe au soleil (sonde sombre et exposée)."
+            )
+
+            SensibilitySlider(
+                label = "Sensibilité au vent",
+                value = wind,
+                onValueChange = { wind = it },
+                onValueChangeFinished = {
+                    AppSettings.tempWindSensibility = wind
+                    AppSettings.save(context)
+                },
+                help = "0 = le vent n'influence pas la mesure. Plus la valeur est grande, plus le vent modifie la mesure."
+            )
+
+            Text("Constante de temps : $timeConstant s")
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedButton(onClick = { setTimeConstant(timeConstant - 10) }, modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(horizontal = 4.dp)) { Text("−10") }
+                OutlinedButton(onClick = { setTimeConstant(timeConstant - 1) }, modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(horizontal = 4.dp)) { Text("−1") }
+                Text("$timeConstant s", style = MaterialTheme.typography.titleMedium,
+                    textAlign = TextAlign.Center, modifier = Modifier.weight(1.5f))
+                OutlinedButton(onClick = { setTimeConstant(timeConstant + 1) }, modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(horizontal = 4.dp)) { Text("+1") }
+                OutlinedButton(onClick = { setTimeConstant(timeConstant + 10) }, modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(horizontal = 4.dp)) { Text("+10") }
+            }
+            Text(
+                "Temps que met la sonde à rattraper environ 63 % d'un changement de température de l'air.",
+                style = MaterialTheme.typography.bodySmall
+            )
+
         }
 
         OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text("Retour") }
@@ -763,5 +822,26 @@ private fun MapSettingsPage(onBack: () -> Unit) {
 
         Spacer(Modifier.weight(1f))
         OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text("Retour") }
+    }
+}
+//pour les reglages avancés du thermometre
+@Composable
+private fun SensibilitySlider(
+    label: String,
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    onValueChangeFinished: () -> Unit,
+    help: String
+) {
+    Column {
+        Text("$label : ${"%.1f".format(value)}")
+        Slider(
+            value = value,
+            onValueChange = { onValueChange(Math.round(it * 10f) / 10f) },
+            onValueChangeFinished = onValueChangeFinished,
+            valueRange = 0f..10f,
+            steps = 99                                        // pas de 0,1
+        )
+        Text(help, style = MaterialTheme.typography.bodySmall)
     }
 }

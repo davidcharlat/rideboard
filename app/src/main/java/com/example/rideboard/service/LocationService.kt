@@ -15,6 +15,7 @@ import com.example.rideboard.buffer.GpsBuffer
 import com.example.rideboard.buffer.GpsSample
 import com.example.rideboard.config.AppConfig
 import com.example.rideboard.utils.CyclingSensorManager
+import com.example.rideboard.utils.LightSensorReader
 import com.example.rideboard.utils.calculateValuesForBuffer
 import com.google.android.gms.location.*
 import kotlinx.coroutines.*
@@ -36,6 +37,7 @@ class LocationService : Service() {
     private lateinit var fusedLocationClient: FusedLocationProviderClient
     private lateinit var locationRequest: LocationRequest
     private lateinit var locationCallback: LocationCallback
+    private lateinit var lightReader: LightSensorReader
 
     private val serviceScope = CoroutineScope(Dispatchers.Default + Job())
 
@@ -44,6 +46,8 @@ class LocationService : Service() {
     @RequiresPermission(allOf = [Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION])
     override fun onCreate() {
         super.onCreate()
+        //mesure de l'iardiance
+        lightReader = LightSensorReader(applicationContext)
 
         // Initialisation du GPS
         fusedLocationClient = LocationServices.getFusedLocationProviderClient(this)
@@ -54,6 +58,7 @@ class LocationService : Service() {
         ).setMinUpdateIntervalMillis(1000L).build()
 
         val altitudeManager = AppConfig.altitudeManager ?: return
+
 
         locationCallback = object : LocationCallback() {
             override fun onLocationResult(locationResult: LocationResult) {
@@ -74,8 +79,10 @@ class LocationService : Service() {
                         heartRate = AppConfig.sensorManager?.heartRate,
                         power = AppConfig.sensorManager?.power,
                         cadence = AppConfig.sensorManager?.cadence,
-                        outTemperature = AppConfig.sensorManager?.envTemperature,
-                        outHumidity = AppConfig.sensorManager?.envHumidity,
+                        outTemperature = AppConfig.sensorManager?.freshEnvTemperature,
+                        outHumidity = AppConfig.sensorManager?.freshEnvHumidity,
+                        irradiance = lightReader.adjustedLux,
+
                         gpsPointSpeed = 0.0,
                         gpsPointAcceleration = 0.0,
                         gpsPointVerticalSpeed   = 0.0,
@@ -118,7 +125,7 @@ class LocationService : Service() {
 
                     // Enregistre dans le buffer
                     GpsBuffer.add(sample)
-                    CyclingSensorManager(applicationContext).applyCachedSensorValuesToGpsBuffer()
+                    AppConfig.sensorManager?.applyCachedSensorValuesToGpsBuffer() //CyclingSensorManager(applicationContext).applyCachedSensorValuesToGpsBuffer()
                     correctGpsPosition1MeterToLeft(GpsBuffer)
                     processSampleForAltitudeAccuracy(sample)
                     calculateValuesForBuffer(applicationContext, GpsBuffer)
@@ -135,7 +142,6 @@ class LocationService : Service() {
                 }
             }
         }
-
         // Démarre la localisation
         startForeground(1, createNotification())
         startLocationUpdates()
@@ -147,10 +153,12 @@ class LocationService : Service() {
         when (intent?.action) {
             ACTION_STOP_UPDATES -> {
                 stopLocationUpdates()
+                lightReader.stop()
                 Log.d("LocationService", "Updates GPS arrêtées")
             }
             ACTION_START_UPDATES -> {
                 startLocationUpdates()
+                lightReader.start()
                 Log.d("LocationService", "Updates GPS démarrées")
             }
             else -> {
@@ -158,6 +166,7 @@ class LocationService : Service() {
                 try {
                     startForeground(1, createNotification())
                     startLocationUpdates()
+                    lightReader.start()
                 } catch (e: Exception) {
                     Log.e("LocationService", "Erreur au démarrage du service", e)
                 }
@@ -201,6 +210,7 @@ class LocationService : Service() {
 
     override fun onDestroy() {
         stopLocationUpdates()
+        if (::lightReader.isInitialized) lightReader.stop()
         serviceScope.cancel()
         super.onDestroy()
     }

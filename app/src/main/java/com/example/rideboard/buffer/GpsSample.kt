@@ -99,12 +99,18 @@ data class GpsSample(
     var powerBattery: Int? = null,
 
     var outTemperature: Float? = null,
+    var correctedOutTemperature: Float? = null,
     var maxOutTemperature: Float? = null,
     var minOutTemperature: Float? = null,
     var totalForAverageTemperature: Float? = null,
     var durationForAverageTemperature: Long = 0,
     var outHumidity: Float? = null,
     var environmentBattery: Int? = null,
+    var irradiance: Float? = null,
+    var correctedIrradiance: Float? = null,
+    var maxIrradiance: Float? = null,
+    var durationMaxIrradiance: Int = 300,
+    var smoothedEffectiveIrradiance: Float? = null,
 
     var heartRate: Int? = null,
     var correctedHeartRate: Int? = null,

@@ -17,6 +17,9 @@ object AppSettings {
     @Volatile var envRescanSeconds = 30       // pause entre deux lectures du thermomètre (s)
     @Volatile var tempCorrection = 0f         // correction ajoutée à la température d'ambiance (°C)
     var mapHeadingUp = false          // true : la carte tourne et la flèche pointe vers le haut
+    @Volatile var tempRadiationSensibility = 0f    // 0 = sonde parfaitement protégée du rayonnement
+    @Volatile var tempWindSensibility = 0f         // 0 = le vent n'influence pas la mesure
+    @Volatile var tempTimeConstant = 60            // constante de temps de la sonde, en secondes (entier > 0)
     private const val FILE_NAME = "settings.txt"
 
     fun load(context: Context) {
@@ -44,6 +47,9 @@ object AppSettings {
                 "envRescanSeconds" -> intValue?.let { envRescanSeconds = it.coerceIn(5, 600) }
                 "tempCorrection" -> floatValue?.let { tempCorrection = it.coerceIn(-20f, 20f) }
                 "mapHeadingUp" -> intValue?.let { mapHeadingUp = (it == 1) }
+                "tempRadiationSensibility" -> floatValue?.let { tempRadiationSensibility = it.coerceIn(0f, 100f) }
+                "tempWindSensibility" -> floatValue?.let { tempWindSensibility = it.coerceIn(0f, 100f) }
+                "tempTimeConstant" -> intValue?.let { tempTimeConstant = it.coerceIn(1, 3600) }
             }
         }
     }
@@ -62,6 +68,9 @@ object AppSettings {
             appendLine("isRinging=${if (isRinging) 1 else 0}")
             appendLine("envRescanSeconds=$envRescanSeconds")
             appendLine("tempCorrection=${String.format(Locale.US, "%.1f", tempCorrection)}")
+            appendLine("tempRadiationSensibility=${String.format(Locale.US, "%.1f", tempRadiationSensibility)}")
+            appendLine("tempWindSensibility=${String.format(Locale.US, "%.1f", tempWindSensibility)}")
+            appendLine("tempTimeConstant=$tempTimeConstant")
         }
         file.writeText(content)
     }

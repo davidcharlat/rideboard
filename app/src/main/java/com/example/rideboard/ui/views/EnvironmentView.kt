@@ -1,5 +1,6 @@
 package com.example.rideboard.ui.views
 
+import android.hardware.Sensor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -29,11 +30,15 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.rideboard.buffer.GpsBuffer
+import com.example.rideboard.config.AppConfig.sensorManager
 import com.example.rideboard.ui.computeFontSize
 import com.example.rideboard.ui.formatDuration
 import com.example.rideboard.utils.ScreenValues
+import kotlin.math.abs
 import kotlin.math.atan
+import kotlin.math.floor
 import kotlin.math.ln
+import kotlin.math.log10
 import kotlin.math.max
 import kotlin.math.pow
 import kotlin.math.sqrt
@@ -79,7 +84,7 @@ fun EnvironmentView(
 
                 val labelFont = computeFontSize(
                     textMeasurer = textMeasurer,
-                    values = listOf(" Conditions météo "),
+                    values = listOf(" Conditions météo: (t° = ${screenValues.uncorrectedOutTemperature}) "),
                     availableWidthPx = availableWidthPx,
                     maxFontSize = maxLabelFont,
                     minFontSize = 6.sp
@@ -100,7 +105,7 @@ fun EnvironmentView(
                     Row()
                     {
                         Text(
-                            text = " conditions météo ",
+                            text = " Conditions météo: (t° = ${screenValues.uncorrectedOutTemperature}) ",
                             color = Color.Gray,
                             fontSize = labelFont,
                             maxLines = 1,
@@ -320,6 +325,60 @@ fun EnvironmentView(
                 }
             }
         }
+
+        //irradiance
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .background(Color.DarkGray.copy(alpha = 0.3f))
+                //.border(1.dp, Color.Gray)
+                .padding(5.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(
+                verticalArrangement = Arrangement.SpaceBetween,
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                BoxWithConstraints(
+                    modifier = Modifier.weight(1f),
+                    contentAlignment = Alignment.Center
+                ) {
+                    val irradiance = screenValues.irradiance
+                    val availableWidthPx = with(LocalDensity.current) { maxWidth.toPx() }
+                    val availableHeightPx = with(LocalDensity.current) { maxHeight.toPx() }
+                    val maxValueFont = with(LocalDensity.current) { (availableHeightPx * 0.6f).toSp() }
+                    val text = if (irradiance == null)" "
+                    else "irradiance: ${formatOneSignificantDigit(irradiance)} lux "
+
+                    val valueFont = computeFontSize(
+                        textMeasurer = textMeasurer,
+                        values = listOf(text),
+                        availableWidthPx = max(0.5f, availableWidthPx - 100),
+                        maxFontSize = maxValueFont,
+                        minFontSize = 8.sp
+                    )
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Text(
+                            text = text,
+                            color = Color.White,
+                            fontSize = valueFont,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+
+                }
+            }
+        }
+
+        //batterie
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -341,7 +400,6 @@ fun EnvironmentView(
                     val availableWidthPx = with(LocalDensity.current) { maxWidth.toPx() }
                     val availableHeightPx = with(LocalDensity.current) { maxHeight.toPx() }
                     val maxValueFont = with(LocalDensity.current) { (availableHeightPx * 0.6f).toSp() }
-                    val valueDewPoint = calculateDewPoint(screenValues.outTemperature, screenValues.outHumidity)
                     val text = if (screenValues.environmentBattery == null)" " else "    niveau de batterie: ${screenValues.environmentBattery}%   "
 
                     val valueFont = computeFontSize(
@@ -421,4 +479,41 @@ fun calculateWetBulbTemperature(temperature: Float?, humidite: Float?): Int? {
             atan(humidite.toDouble() - 1.676331) +
             0.00391838 * (humidite).pow(1.5f) * atan(0.023101 * humidite) -
             4.686035).toInt()
+}
+
+fun formatOneSignificantDigit(value: Float): String {
+    if (value < 0.5f) return "0"
+    else if (value < 1.5f) return "1"
+    else if (value < 2.5f) return "2"
+    else if (value < 4f) return "3"
+    else if (value < 6f) return "5"
+    else if (value < 8.5f) return "7"
+    else if (value < 12f) return "10"
+    else if (value < 18f) return "15"
+    else if (value < 25f) return "20"
+    else if (value < 40f) return "30"
+    else if (value < 60f) return "50"
+    else if (value < 85f) return "70"
+    else if (value < 120f) return "100"
+    else if (value < 180f) return "150"
+    else if (value < 250f) return "200"
+    else if (value < 400f) return "300"
+    else if (value < 600f) return "500"
+    else if (value < 850f) return "700"
+    else if (value < 1200f) return "1.000"
+    else if (value < 1800f) return "1.500"
+    else if (value < 2500f) return "2.000"
+    else if (value < 4000f) return "3.000"
+    else if (value < 6000f) return "5.000"
+    else if (value < 8500f) return "7.000"
+    else if (value < 12000f) return "10.000"
+    else if (value < 18000f) return "15.000"
+    else if (value < 25000f) return "20.000"
+    else if (value < 40000f) return "30.000"
+    else if (value < 60000f) return "50.000"
+    else if (value < 85000f) return "70.000"
+    else if (value < 120000f) return "100.000"
+    else if (value < 180000f) return "150.000"
+    else return "200.000"
+
 }

@@ -158,6 +158,10 @@ data class AccuracyOfCoordinates(
         val previousMaxPowerTorque = if (latestGpsPoint.gpsPointStringToReset == "MaxPowerTorque" || newGpsPoint.gpsPointStringToReset == "MaxPowerTorque") null else previousGpsPoint.maxPowerTorque
         val previousMaxOutTemperature = if (latestGpsPoint.gpsPointStringToReset == "MaxOutTemperature" || newGpsPoint.gpsPointStringToReset == "MaxOutTemperature") null else previousGpsPoint.maxOutTemperature
         val previousMinOutTemperature = if (latestGpsPoint.gpsPointStringToReset == "MinOutTemperature" || newGpsPoint.gpsPointStringToReset == "MinOutTemperature") null else previousGpsPoint.minOutTemperature
+        val previousDurationMaxIrradiance = previousGpsPoint.durationMaxIrradiance
+        val previousCorrectedIrradiance = previousGpsPoint.correctedIrradiance
+        val previousMaxIrradiance = previousGpsPoint.maxIrradiance
+        val previousSmoothedEffectiveIrradiance = previousGpsPoint.smoothedEffectiveIrradiance
         val previousMaxCadence = if (latestGpsPoint.gpsPointStringToReset == "MaxCadence" || newGpsPoint.gpsPointStringToReset == "MaxCadence") null else previousGpsPoint.maxCadence
         val previousDurationForPowerTorqueAverage = if (latestGpsPoint.gpsPointStringToReset == "AveragePowerTorque" || newGpsPoint.gpsPointStringToReset == "AveragePowerTorque") 0L else previousGpsPoint.durationForPowerTorqueAverage
         val previousTotalForPowerTorqueAverage = if (latestGpsPoint.gpsPointStringToReset == "AveragePowerTorque" || newGpsPoint.gpsPointStringToReset == "AveragePowerTorque") 0.0 else previousGpsPoint.totalForPowerTorqueAverage
@@ -208,6 +212,38 @@ data class AccuracyOfCoordinates(
 
         val durationTimeIntInSec = min(4,(deltaTimeInSecond + 0.5).toLong())
         val newCumulatedGpsPrecision = calculateNewCumulatedGpsPrecision (newGpsPoint, previousCumulatedGpsPrecision)
+
+        val newDurationMaxIrradiance =
+            if (newGpsPoint.irradiance != null && newGpsPoint.irradiance == previousMaxIrradiance) previousDurationMaxIrradiance + (deltaTimeInSecond +0.5).toInt()
+            else 0
+
+        val newCorrectedIrradiance =
+            if (newGpsPoint.irradiance == null) null
+            else if (previousCorrectedIrradiance == null) (newGpsPoint.irradiance!! * (2.1 - 1.1 / (1.0 + newDurationMaxIrradiance.toDouble() / 300.0))).toFloat()
+            else min(((newGpsPoint.irradiance!! * (2.1 - 1.1 / (1.0 + newDurationMaxIrradiance.toDouble() / 300.0))) * 0.1 + previousCorrectedIrradiance * 0.9).toFloat(),
+                    max(newGpsPoint.irradiance!!,100000f))
+
+
+        val newSmoothedEffectiveIrradiance = run {
+            val newEffectiveIrradiance = if (newCorrectedIrradiance == null) null
+            else (newCorrectedIrradiance / (1.0 + (AppSettings.tempWindSensibility * (previousDisplayedSpeed)))).toFloat()
+            try {
+                val kept =
+                    (((AppSettings.tempTimeConstant).toFloat() - 1f) / (AppSettings.tempTimeConstant).toFloat()).pow(
+                        deltaTimeInSecond.toFloat()
+                    )
+                if (previousSmoothedEffectiveIrradiance == null) newEffectiveIrradiance
+                else
+                    previousSmoothedEffectiveIrradiance * kept + (newEffectiveIrradiance
+                        ?: previousSmoothedEffectiveIrradiance) * (1f - kept)
+            } catch (e: Exception) {
+                newEffectiveIrradiance
+            }
+        }
+
+
+        val newCorrectedOutTemperature = if (newGpsPoint.outTemperature == null || newSmoothedEffectiveIrradiance == null) newGpsPoint.outTemperature
+            else newGpsPoint.outTemperature!! - (newSmoothedEffectiveIrradiance *  AppSettings.tempRadiationSensibility / 50000f)
 
         if (!newIsStarted && newCumulatedGpsPrecision >1) {
             // startNewScreenValues (bufferSnapshot)
@@ -260,6 +296,9 @@ data class AccuracyOfCoordinates(
             sample.gpsPointMinAltitude = (previousMaxAltitude?: newAltitude)?: previousGpsPoint.altitudeLidarHdMnt
             sample.gpsPointDisplayedAltitude = (previousDisplayedAltitude?: newAltitude)?: previousGpsPoint.altitudeLidarHdMnt
             sample.correctedHeartRate = newCorrectedHeartRate
+            sample.smoothedEffectiveIrradiance = newSmoothedEffectiveIrradiance
+            sample.correctedIrradiance = newCorrectedIrradiance
+            sample.correctedOutTemperature = newCorrectedOutTemperature
 
             return
         }
@@ -363,6 +402,9 @@ data class AccuracyOfCoordinates(
             sample.maxPowerTorque = previousMaxPowerTorque
             sample.maxCadence = previousMaxCadence
             sample.minOutTemperature = previousMinOutTemperature
+            sample.smoothedEffectiveIrradiance = newSmoothedEffectiveIrradiance
+            sample.maxIrradiance = maxOrNull (previousMaxIrradiance, newGpsPoint.irradiance)
+            sample.correctedOutTemperature = newCorrectedOutTemperature
             sample.totalRevolutions = previousTotalRevolutions
             sample.totalRevolutionsForAverage =  previousTotalRevolutionsForAverage
             sample.timeForAverageCadence = previousTimeForAverageCadence
@@ -596,17 +638,22 @@ data class AccuracyOfCoordinates(
         sample.durationPowerZ3 = previousDurationPowerZ3
         sample.durationPowerZ4 = previousDurationPowerZ4
         sample.durationPowerZ5 = previousDurationPowerZ5
-            sample.maxOutTemperature = maxOrNull(previousMaxOutTemperature, previousGpsPoint.outTemperature)
+            sample.maxOutTemperature = maxOrNull(previousMaxOutTemperature, previousGpsPoint.correctedOutTemperature)
             sample.maxPowerTorque = previousMaxPowerTorque
             sample.maxCadence = previousMaxCadence
-            sample.minOutTemperature = minOrNull(previousMinOutTemperature, previousGpsPoint.outTemperature)
+            sample.minOutTemperature = minOrNull(previousMinOutTemperature, previousGpsPoint.correctedOutTemperature)
+            sample.smoothedEffectiveIrradiance = newSmoothedEffectiveIrradiance
+            sample.maxIrradiance = maxOrNull (previousMaxIrradiance, newGpsPoint.irradiance)
+            sample.durationMaxIrradiance = newDurationMaxIrradiance
+            sample.correctedIrradiance = newCorrectedIrradiance
+            sample.correctedOutTemperature = newCorrectedOutTemperature
             sample.durationForPowerTorqueAverage = previousDurationForPowerTorqueAverage
             sample.totalForPowerTorqueAverage = previousTotalForPowerTorqueAverage
             sample.totalRevolutions = previousTotalRevolutions
             sample.totalRevolutionsForAverage =  previousTotalRevolutionsForAverage
             sample.timeForAverageCadence = previousTimeForAverageCadence
-            sample.durationForAverageTemperature = if (sample.outTemperature != null) previousDurationForAverageTemperature + durationTimeIntInSec else previousDurationForAverageTemperature
-            sample.totalForAverageTemperature = if (sample.outTemperature != null) (previousTotalForAverageTemperature?:0f) + durationTimeIntInSec.toFloat() * (sample.outTemperature?:0f) else previousTotalForAverageTemperature
+            sample.durationForAverageTemperature = if (sample.correctedOutTemperature != null) previousDurationForAverageTemperature + durationTimeIntInSec else previousDurationForAverageTemperature
+            sample.totalForAverageTemperature = if (sample.correctedOutTemperature != null) (previousTotalForAverageTemperature?:0f) + durationTimeIntInSec.toFloat() * (sample.correctedOutTemperature?:0f) else previousTotalForAverageTemperature
 
 
             return
@@ -703,17 +750,23 @@ if ((newGpsPoint.latitude == previousGpsPoint.latitude && previousGpsPoint.latit
         sample.durationPowerZ3 = previousDurationPowerZ3
         sample.durationPowerZ4 = previousDurationPowerZ4
         sample.durationPowerZ5 = previousDurationPowerZ5
-    sample.maxOutTemperature = maxOrNull(previousMaxOutTemperature, previousGpsPoint.outTemperature)
+    sample.maxOutTemperature = maxOrNull(previousMaxOutTemperature, previousGpsPoint.correctedOutTemperature)
     sample.maxPowerTorque = previousMaxPowerTorque
     sample.maxCadence = previousMaxCadence
-    sample.minOutTemperature = minOrNull(previousMinOutTemperature, previousGpsPoint.outTemperature)
+    sample.minOutTemperature = minOrNull(previousMinOutTemperature, previousGpsPoint.correctedOutTemperature)
+    sample.smoothedEffectiveIrradiance = newSmoothedEffectiveIrradiance
+    sample.maxIrradiance = maxOrNull (previousMaxIrradiance, newGpsPoint.irradiance)
+    sample.durationMaxIrradiance = newDurationMaxIrradiance
+    sample.correctedIrradiance = newCorrectedIrradiance
+    sample.correctedOutTemperature = newCorrectedOutTemperature
     sample.durationForPowerTorqueAverage = previousDurationForPowerTorqueAverage
     sample.totalForPowerTorqueAverage = previousTotalForPowerTorqueAverage
     sample.totalRevolutions = previousTotalRevolutions
     sample.totalRevolutionsForAverage =  previousTotalRevolutionsForAverage
     sample.timeForAverageCadence = previousTimeForAverageCadence
-    sample.durationForAverageTemperature = if (sample.outTemperature != null) previousDurationForAverageTemperature + durationTimeIntInSec else previousDurationForAverageTemperature
-    sample.totalForAverageTemperature = if (sample.outTemperature != null) (previousTotalForAverageTemperature?:0f) + durationTimeIntInSec.toFloat() * (sample.outTemperature?:0f) else previousTotalForAverageTemperature
+    sample.durationForAverageTemperature = if (sample.correctedOutTemperature != null) previousDurationForAverageTemperature + durationTimeIntInSec else previousDurationForAverageTemperature
+    sample.totalForAverageTemperature = if (sample.correctedOutTemperature != null) (previousTotalForAverageTemperature?:0f) + durationTimeIntInSec.toFloat() * (sample.correctedOutTemperature?:0f) else previousTotalForAverageTemperature
+
 
     return
     }
@@ -1021,12 +1074,18 @@ else sample.powerCadence
             else (previousSmoothedPowerPercentRightLeft * 0.96f + actualValue * 0.04f)
             result
         }
-        sample.maxOutTemperature = maxOrNull(previousMaxOutTemperature, previousGpsPoint.outTemperature)
+
+        sample.maxOutTemperature = maxOrNull(previousMaxOutTemperature, previousGpsPoint.correctedOutTemperature)
         sample.maxPowerTorque = if(previousMaxPowerTorque == null && torque == null) null
             else max((previousMaxPowerTorque?:torque)!!,(torque?:previousMaxPowerTorque)!!)
         sample.maxCadence = if (previousMaxCadence == null &&  newGpsPoint.cadence == null && newGpsPoint.powerCadence == null) null
             else max ((previousMaxCadence?:((newGpsPoint.cadence)?:(newGpsPoint.powerCadence)))!!.toInt(),(((newGpsPoint.cadence)?:(newGpsPoint.powerCadence))?:previousMaxCadence)!!.toInt())
-        sample.minOutTemperature = minOrNull(previousMinOutTemperature, previousGpsPoint.outTemperature)
+        sample.minOutTemperature = minOrNull(previousMinOutTemperature, previousGpsPoint.correctedOutTemperature)
+        sample.smoothedEffectiveIrradiance = newSmoothedEffectiveIrradiance
+        sample.maxIrradiance = maxOrNull (previousMaxIrradiance, newGpsPoint.irradiance)
+        sample.durationMaxIrradiance = newDurationMaxIrradiance
+        sample.correctedIrradiance = newCorrectedIrradiance
+        sample.correctedOutTemperature = newCorrectedOutTemperature
         sample.powerCadence = powerCadence
         //sample.cadence = if ((sample.cadence?: 0)  == 0) sample.powerCadence?.toInt() else sample.cadence
         sample.durationForPowerTorqueAverage = if (torque != null && torque > 0.0) previousDurationForPowerTorqueAverage + durationTimeIntInSec else previousDurationForPowerTorqueAverage
@@ -1034,8 +1093,9 @@ else sample.powerCadence
         sample.totalRevolutions = previousTotalRevolutions + ((sample.cadence)?:((sample.powerCadence)?:0)).toDouble() * min(deltaTimeInSecond, 4.0)/60.0
         sample.totalRevolutionsForAverage =  previousTotalRevolutionsForAverage + ((sample.cadence)?:((sample.powerCadence)?:0)).toDouble() * min(deltaTimeInSecond, 4.0)/60.0
         sample.timeForAverageCadence = previousTimeForAverageCadence + if(((sample.cadence)?:(powerCadence?:0).toInt()) != 0) durationTimeIntInSec else 0L
-        sample.durationForAverageTemperature = if (sample.outTemperature != null) previousDurationForAverageTemperature + durationTimeIntInSec else previousDurationForAverageTemperature
-        sample.totalForAverageTemperature = if (sample.outTemperature != null) (previousTotalForAverageTemperature?:0f) + durationTimeIntInSec.toFloat() * (sample.outTemperature?:0f) else previousTotalForAverageTemperature
+        sample.durationForAverageTemperature = if (sample.correctedOutTemperature != null) previousDurationForAverageTemperature + durationTimeIntInSec else previousDurationForAverageTemperature
+        sample.totalForAverageTemperature = if (sample.correctedOutTemperature != null) (previousTotalForAverageTemperature?:0f) + durationTimeIntInSec.toFloat() * (sample.correctedOutTemperature?:0f) else previousTotalForAverageTemperature
+
 
 
         FitExporter.fileTsvFile(context,File(context.filesDir, "ride.tsv"),newGpsPoint.timestamp,
@@ -1050,7 +1110,7 @@ else sample.powerCadence
             if (newGpsPoint.correctedHeartRate != null) (newGpsPoint.correctedHeartRate!!.toDouble()) else null,
             if (newGpsPoint.power != null) (newGpsPoint.power!!.toDouble()) else null,
             if (((newGpsPoint.cadence)?:newGpsPoint.powerCadence) != null) (((newGpsPoint.cadence)?:newGpsPoint.powerCadence)!!.toDouble()) else null,
-            if (newGpsPoint.outTemperature != null) (newGpsPoint.outTemperature!!.toDouble()) else null) as List<Double?>
+            if (newGpsPoint.correctedOutTemperature != null) (newGpsPoint.correctedOutTemperature!!.toDouble()) else null) as List<Double?>
     )
     //creation du fichier gps_debug.txt
 
