@@ -79,6 +79,8 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Dp
+import com.example.rideboard.AppSettings
+import com.example.rideboard.VerticalSpeedUnit
 import com.example.rideboard.ui.views.EnvironmentView
 import com.example.rideboard.ui.views.HeartRateView
 import com.example.rideboard.ui.views.PowerView
@@ -309,14 +311,11 @@ fun RideScreen(
                 },
                 onToggleRecording = {
                     if (!isToggleBlocked) {
-                        AppConfig.isRecording = !AppConfig.isRecording
-                        val action =
-                            if (AppConfig.isRecording) LocationService.ACTION_START_UPDATES else LocationService.ACTION_STOP_UPDATES
-                        val serviceIntent = Intent(context, LocationService::class.java).apply {
-                            this.action = action
-                        }
-                        // On envoie l'action au service déjà lancé
+                        val action = if (AppConfig.isRecording) LocationService.ACTION_STOP_UPDATES
+                        else LocationService.ACTION_START_UPDATES
+                        val serviceIntent = Intent(context, LocationService::class.java).apply { this.action = action }
                         context.startService(serviceIntent)
+                        // AppConfig.isRecording est mis à jour par le service, quand la localisation démarre ou s'arrête réellement
                     }
                 }
             )
@@ -521,7 +520,7 @@ fun RideContent(
         //-------------------------------------------------------
         // 8 rectangles
         //-------------------------------------------------------
-
+        val unit = AppSettings.verticalSpeedUnit
         Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -646,10 +645,12 @@ fun RideContent(
                 MetricCard(
                     modifier = Modifier.weight(1f),
                     //title = "vertical speed+",
-                    primaryValues = listOf("↑: %.2f m/s".format(screenValues.verticalSpeed)),
+                    primaryValues = listOf("↑: " + if (unit == VerticalSpeedUnit.METERS_PER_HOUR) "%.0f %s".format(screenValues.verticalSpeed * unit.factor, unit.label)
+                        else "%.2f %s".format(screenValues.verticalSpeed * unit.factor, unit.label)),
                     primaryFont = primaryFont,
                     secondaryFont = secondaryFont,
-                    secondaryValues = listOf("%.2f ".format(screenValues.minVerticalSpeed), " %.2f".format(screenValues.maxVerticalSpeed)),
+                    secondaryValues = if (unit == VerticalSpeedUnit.METERS_PER_HOUR)listOf("%.0f ".format(10.0 * (screenValues.minVerticalSpeed * unit.factor/10.0 + 0.5).toInt()), " %.0f".format(10.0 * (screenValues.maxVerticalSpeed * unit.factor/10.0 + 0.5).toInt()))
+                    else listOf("%.2f ".format(screenValues.minVerticalSpeed * unit.factor), " %.2f".format(screenValues.maxVerticalSpeed * unit.factor)),
                     onClick = { zoomedCard = "VerticalSpeed" },
                     isToggleBlocked = isToggleBlocked,
                     isRecording = isRecording,

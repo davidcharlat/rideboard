@@ -171,6 +171,7 @@ data class AccuracyOfCoordinates(
         val previousTotalForAverageTemperature = if (latestGpsPoint.gpsPointStringToReset == "AverageTemperature" || newGpsPoint.gpsPointStringToReset == "AverageTemperature") 0f else previousGpsPoint.totalForAverageTemperature
         val previousDurationForAverageTemperature = if (latestGpsPoint.gpsPointStringToReset == "AverageTemperature" || newGpsPoint.gpsPointStringToReset == "AverageTemperature") 0L else previousGpsPoint.durationForAverageTemperature
         val previousTotalPower = if (latestGpsPoint.gpsPointStringToReset == "TotalPower" || newGpsPoint.gpsPointStringToReset == "TotalPower") 0 else previousGpsPoint.totalPower
+        var previousLastMovingTimestamp = previousGpsPoint.gpsPointLastMovingTimestamp
 
         if (buffer.size == 3 || (previousGpsPointDurationTime < 100 && previousGpsPointTotalDistance == 0.0)) {
             val rideFile = File(context.filesDir, "ride.tsv")
@@ -181,6 +182,7 @@ data class AccuracyOfCoordinates(
                         val lastLine = lines.last()
                         val tokens = lastLine.split("\t")
                         if (tokens.size >= 8) {
+                            try {previousLastMovingTimestamp = tokens[0].toLongOrNull() ?: previousLastMovingTimestamp} catch (e: Exception) {}
                             previousElevationGain = tokens[4].toDoubleOrNull() ?: previousElevationGain
                             previousGpsPointDurationTime = tokens[5].toDoubleOrNull()?.let { (it * 1000.0).toLong() } ?: previousGpsPointDurationTime
                             previousGpsPointTotalDistance = tokens[7].toDoubleOrNull() ?: previousGpsPointTotalDistance
@@ -226,24 +228,18 @@ data class AccuracyOfCoordinates(
 
         val newSmoothedEffectiveIrradiance = run {
             val newEffectiveIrradiance = if (newCorrectedIrradiance == null) null
-            else (newCorrectedIrradiance / (1.0 + (AppSettings.tempWindSensibility * (previousDisplayedSpeed)))).toFloat()
-            try {
-                val kept =
-                    (((AppSettings.tempTimeConstant).toFloat() - 1f) / (AppSettings.tempTimeConstant).toFloat()).pow(
-                        deltaTimeInSecond.toFloat()
-                    )
-                if (previousSmoothedEffectiveIrradiance == null) newEffectiveIrradiance
-                else
-                    previousSmoothedEffectiveIrradiance * kept + (newEffectiveIrradiance
-                        ?: previousSmoothedEffectiveIrradiance) * (1f - kept)
-            } catch (e: Exception) {
-                newEffectiveIrradiance
-            }
+                else (newCorrectedIrradiance / (1.0 + (AppSettings.tempWindSensibility * (previousDisplayedSpeed)))).toFloat()
+            val ret = if (previousSmoothedEffectiveIrradiance == null || previousLastMovingTimestamp == null) newEffectiveIrradiance
+                else {
+                    val time = (newGpsPoint.timestamp - previousLastMovingTimestamp)/1000f
+                    val kept = (((AppSettings.tempTimeConstant).toFloat() - 1f) / (AppSettings.tempTimeConstant).toFloat()).pow(time)
+                    previousSmoothedEffectiveIrradiance * kept + (newEffectiveIrradiance ?: previousSmoothedEffectiveIrradiance) * (1f - kept)
+                }
+            ret
         }
 
-
         val newCorrectedOutTemperature = if (newGpsPoint.outTemperature == null || newSmoothedEffectiveIrradiance == null) newGpsPoint.outTemperature
-            else newGpsPoint.outTemperature!! - (newSmoothedEffectiveIrradiance *  AppSettings.tempRadiationSensibility / 50000f)
+            else newGpsPoint.outTemperature!! - (newSmoothedEffectiveIrradiance *  AppSettings.tempRadiationSensibility / 30000f)
 
         if (!newIsStarted && newCumulatedGpsPrecision >1) {
             // startNewScreenValues (bufferSnapshot)
@@ -410,6 +406,7 @@ data class AccuracyOfCoordinates(
             sample.timeForAverageCadence = previousTimeForAverageCadence
             sample.durationForAverageTemperature = previousDurationForAverageTemperature
             sample.totalForAverageTemperature = previousTotalForAverageTemperature
+            sample.gpsPointLastMovingTimestamp = previousLastMovingTimestamp
 
             return
         }
@@ -654,7 +651,7 @@ data class AccuracyOfCoordinates(
             sample.timeForAverageCadence = previousTimeForAverageCadence
             sample.durationForAverageTemperature = if (sample.correctedOutTemperature != null) previousDurationForAverageTemperature + durationTimeIntInSec else previousDurationForAverageTemperature
             sample.totalForAverageTemperature = if (sample.correctedOutTemperature != null) (previousTotalForAverageTemperature?:0f) + durationTimeIntInSec.toFloat() * (sample.correctedOutTemperature?:0f) else previousTotalForAverageTemperature
-
+            sample.gpsPointLastMovingTimestamp = previousLastMovingTimestamp
 
             return
     }
@@ -766,7 +763,7 @@ if ((newGpsPoint.latitude == previousGpsPoint.latitude && previousGpsPoint.latit
     sample.timeForAverageCadence = previousTimeForAverageCadence
     sample.durationForAverageTemperature = if (sample.correctedOutTemperature != null) previousDurationForAverageTemperature + durationTimeIntInSec else previousDurationForAverageTemperature
     sample.totalForAverageTemperature = if (sample.correctedOutTemperature != null) (previousTotalForAverageTemperature?:0f) + durationTimeIntInSec.toFloat() * (sample.correctedOutTemperature?:0f) else previousTotalForAverageTemperature
-
+    sample.gpsPointLastMovingTimestamp = previousLastMovingTimestamp
 
     return
     }
@@ -1095,7 +1092,7 @@ else sample.powerCadence
         sample.timeForAverageCadence = previousTimeForAverageCadence + if(((sample.cadence)?:(powerCadence?:0).toInt()) != 0) durationTimeIntInSec else 0L
         sample.durationForAverageTemperature = if (sample.correctedOutTemperature != null) previousDurationForAverageTemperature + durationTimeIntInSec else previousDurationForAverageTemperature
         sample.totalForAverageTemperature = if (sample.correctedOutTemperature != null) (previousTotalForAverageTemperature?:0f) + durationTimeIntInSec.toFloat() * (sample.correctedOutTemperature?:0f) else previousTotalForAverageTemperature
-
+        sample.gpsPointLastMovingTimestamp = newGpsPoint.timestamp
 
 
         FitExporter.fileTsvFile(context,File(context.filesDir, "ride.tsv"),newGpsPoint.timestamp,

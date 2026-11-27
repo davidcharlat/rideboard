@@ -8,13 +8,11 @@ import android.content.Intent
 import android.os.IBinder
 import android.util.Log
 import androidx.annotation.RequiresPermission
-import androidx.compose.runtime.traceEventStart
 import androidx.core.app.NotificationCompat
 import com.example.rideboard.AppEvents
 import com.example.rideboard.buffer.GpsBuffer
 import com.example.rideboard.buffer.GpsSample
 import com.example.rideboard.config.AppConfig
-import com.example.rideboard.utils.CyclingSensorManager
 import com.example.rideboard.utils.LightSensorReader
 import com.example.rideboard.utils.calculateValuesForBuffer
 import com.google.android.gms.location.*
@@ -57,11 +55,12 @@ class LocationService : Service() {
             1000L
         ).setMinUpdateIntervalMillis(1000L).build()
 
-        val altitudeManager = AppConfig.altitudeManager ?: return
+        //val altitudeManager = AppConfig.altitudeManager ?: return
 
 
         locationCallback = object : LocationCallback() {
             override fun onLocationResult(locationResult: LocationResult) {
+
                 for (location in locationResult.locations) {
                     val sample = GpsSample(
                         latitude = location.latitude,
@@ -130,21 +129,24 @@ class LocationService : Service() {
                     processSampleForAltitudeAccuracy(sample)
                     calculateValuesForBuffer(applicationContext, GpsBuffer)
                     AppConfig.gpsUpdatesFlow.tryEmit(Unit)
-
                     // Lance la récupération d'altitude
                     serviceScope.launch {
-                        AppEvents.emitGpsSample(sample)
+                        AppConfig.altitudeManager?.onNewGpsLocation(sample)   // null si l'activité n'a pas (encore) démarré
                     }
 
                     serviceScope.launch {
-                        altitudeManager.onNewGpsLocation(sample)
+                        AppEvents.emitGpsSample(sample)
                     }
                 }
             }
         }
         // Démarre la localisation
-        startForeground(1, createNotification())
-        startLocationUpdates()
+        try {
+            startForeground(1, createNotification())
+            startLocationUpdates()
+        } catch (e: Exception) {
+            Log.e("LocationService", "Erreur au démarrage du service", e)
+        }
     }
     @RequiresPermission(allOf = [Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION])
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -178,11 +180,42 @@ class LocationService : Service() {
 
     @RequiresPermission(allOf = [Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION])
     private fun startLocationUpdates() {
-        fusedLocationClient.requestLocationUpdates(
-            locationRequest,
-            locationCallback,
-            mainLooper
-        )
+        if (!::locationCallback.isInitialized) {
+            Log.e("LocationService", "locationCallback non initialisé : localisation non démarrée")
+            AppConfig.isRecording = false
+            return
+        }
+        try {
+            fusedLocationClient.requestLocationUpdates(locationRequest, locationCallback, mainLooper)
+                .addOnSuccessListener { AppConfig.isRecording = true }          // vrai seulement si la demande est acceptée
+                .addOnFailureListener { e ->
+                    Log.e("LocationService", "Échec du démarrage de la localisation", e)
+                    AppConfig.isRecording = false
+                }
+        } catch (e: SecurityException) {
+            Log.e("LocationService", "Permission de localisation refusée", e)
+            AppConfig.isRecording = false
+        } catch (e: Exception) {
+            Log.e("LocationService", "Erreur au démarrage de la localisation", e)
+            AppConfig.isRecording = false
+        }
+    }
+
+    private fun stopLocationUpdates() {
+        if (!::locationCallback.isInitialized) {
+            AppConfig.isRecording = false
+            return
+        }
+        try {
+            fusedLocationClient.removeLocationUpdates(locationCallback)
+                .addOnSuccessListener { AppConfig.isRecording = false }
+                .addOnFailureListener { e ->
+                    // l'arrêt a échoué : la localisation tourne encore, l'indicateur reste donc à true
+                    Log.e("LocationService", "Échec de l'arrêt de la localisation", e)
+                }
+        } catch (e: Exception) {
+            Log.e("LocationService", "Erreur à l'arrêt de la localisation", e)
+        }
     }
 
     private fun createNotification(): Notification {
@@ -202,14 +235,9 @@ class LocationService : Service() {
             .build()
     }
 
-
-    private fun stopLocationUpdates() {
-        fusedLocationClient.removeLocationUpdates(locationCallback)
-    }
-
-
     override fun onDestroy() {
         stopLocationUpdates()
+        AppConfig.isRecording = false
         if (::lightReader.isInitialized) lightReader.stop()
         serviceScope.cancel()
         super.onDestroy()
@@ -275,122 +303,5 @@ fun correctGpsPosition1MeterToLeft(buffer: GpsBuffer) {
         sample.longitude -= sin(lastDirection) * 0.000013 * correctionRate //+= idem
     }
 }
-/*package com.example.rideboard.service
 
-import android.app.Service
-import android.content.Intent
-import android.location.Location
-import android.os.IBinder
-import android.util.Log
-import com.example.rideboard.AppEvents
-import com.google.android.gms.location.*
-import kotlinx.coroutines.*
-import com.example.rideboard.buffer.GpsSample
-import com.example.rideboard.config.AppConfig
-import com.example.rideboard.buffer.GpsBuffer
 
-class LocationService : Service() {
-
-    companion object {
-        private const val TAG = "LocationService"
-    }
-
-    private val serviceScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
-
-    // --- Initialisations paresseuses (sécurisées) ---
-    private val fusedLocationClient by lazy {
-        Log.d(TAG, "Initialisation de fusedLocationClient")
-        LocationServices.getFusedLocationProviderClient(this)
-    }
-
-    private val locationRequest by lazy {
-        Log.d(TAG, "Initialisation de locationRequest")
-        LocationRequest.Builder(
-            Priority.PRIORITY_HIGH_ACCURACY,
-            1000L // toutes les 1 seconde
-        ).setMinUpdateIntervalMillis(1000L).build()
-    }
-
-    private val locationCallback by lazy {
-        Log.d(TAG, "Initialisation de locationCallback")
-        object : LocationCallback() {
-            override fun onLocationResult(locationResult: LocationResult) {
-                for (location in locationResult.locations) {
-                    handleNewLocation(location)
-                }
-            }
-        }
-    }
-
-    override fun onCreate() {
-        super.onCreate()
-        Log.i(TAG, "Service créé")
-    }
-
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        Log.i(TAG, "Service démarré (startId=$startId)")
-        startLocationUpdates()
-        return START_STICKY
-    }
-
-    private fun startLocationUpdates() {
-        try {
-            Log.i(TAG, "Démarrage des mises à jour de localisation")
-            fusedLocationClient.requestLocationUpdates(
-                locationRequest,
-                locationCallback,
-                mainLooper
-            )
-        } catch (e: SecurityException) {
-            Log.e(TAG, "Erreur de permission GPS : ${e.message}", e)
-        } catch (e: Exception) {
-            Log.e(TAG, "Erreur inattendue dans startLocationUpdates : ${e.message}", e)
-        }
-    }
-
-    private fun handleNewLocation(location: Location) {
-        serviceScope.launch {
-            try {
-                val sample = GpsSample(
-                    latitude = location.latitude,
-                    longitude = location.longitude,
-                    timestamp = System.currentTimeMillis(),
-                    accuracy = location.accuracy,
-                    altitudeGps = location.altitude,
-                    altitudeAccuracy = location.verticalAccuracyMeters,
-                    altitudeSrtm = null,
-                    altitudeIgn = null,
-                    altitudeLidarHdMnt = null,
-                    altitudeLidarHdMns = null
-                )
-
-                GpsBuffer.add(sample)
-                // Lance la récupération d'altitude
-                serviceScope.launch {
-                    AppConfig.altitudeManager?.onNewGpsLocation(sample)
-
-                    // 🔥 Diffuse le sample pour que le ViewModel le reçoive
-                    AppEvents.emitGpsSample(sample)
-                }
-
-                Log.d(TAG, "Nouvelle position : ${sample.latitude}, ${sample.longitude}")
-            } catch (e: Exception) {
-                Log.e(TAG, "Erreur dans handleNewLocation : ${e.message}", e)
-            }
-        }
-    }
-
-    override fun onDestroy() {
-        Log.w(TAG, "Service détruit — arrêt des mises à jour GPS")
-        try {
-            fusedLocationClient.removeLocationUpdates(locationCallback)
-        } catch (e: Exception) {
-            Log.e(TAG, "Erreur lors de la suppression des updates : ${e.message}", e)
-        }
-        serviceScope.cancel()
-        super.onDestroy()
-    }
-
-    override fun onBind(intent: Intent?): IBinder? = null
-}
-*/

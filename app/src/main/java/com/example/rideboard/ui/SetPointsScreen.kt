@@ -104,6 +104,10 @@ fun SetPointsScreen(
 
     var isProcessing by remember { mutableStateOf(false) }
 
+
+    rideViewModel.loadTrackFromTsv()
+
+
     // Charger les données détaillées du TSV lorsque l'on rentre en mode Ajout/suppression
     LaunchedEffect(screenMode) {
         if (screenMode == ScreenMode.ADD || screenMode == ScreenMode.DELETE) {

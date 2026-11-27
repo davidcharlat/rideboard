@@ -2,6 +2,7 @@ package com.example.rideboard.utils
 
 import android.content.Context
 import android.util.Log
+import com.example.rideboard.AppSettings
 import java.io.File
 import com.garmin.fit.*
 import java.io.BufferedReader
@@ -50,7 +51,7 @@ object FitExporter {
                 manufacturer = Manufacturer.GARMIN // Manufacturer.DEVELOPMENT // Ou votre ID officiel si vous en avez un
                 product = 3570 // 1
                 productName = "l'app de David Charlat" // Le nom de votre application
-                serialNumber = 30178L // 12345L
+                serialNumber = AppSettings.serialNumber // 12345L
                 softwareVersion = 1.0f
             }
             encode.write(deviceInfoMesg)

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.draw.clipToBounds
@@ -21,12 +22,14 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.example.rideboard.AppSettings
 import com.example.rideboard.RideViewModel
+import com.example.rideboard.VerticalSpeedUnit
 import com.example.rideboard.brouter.BRouterFiles
 import com.example.rideboard.brouter.SegmentDownloader
 import org.osmdroid.events.MapEventsReceiver
@@ -46,7 +49,33 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
-private enum class SettingsPage { MENU, ZONES, PREFERENCES, RINGING, EXPORT, DELETE, NAV_FILES, SENSORS, MAP }
+private enum class SettingsPage(val parent: SettingsPage?) {
+    MENU(null),
+
+    // 1 - Préférences
+    PREFERENCES(MENU),
+    ROTATION(PREFERENCES),
+    UNITS(PREFERENCES),
+    RINGING(PREFERENCES),
+
+    // 2 - Réglages
+    SETTINGS(MENU),
+    ZONES(SETTINGS),
+    USER_NAME(SETTINGS),
+    SERIAL_NUMBER(SETTINGS),
+    SENSORS(SETTINGS),
+
+    // 3 - Gestion des fichiers
+    FILES(MENU),
+    EXPORT(FILES),
+    DELETE(FILES),
+    NAV_FILES(FILES),
+
+    //4 - units
+    VERTICAL_SPEED(UNITS)
+}
+
+private class MenuEntry(val label: String, val onClick: () -> Unit)
 
 @Composable
 fun SetValuesScreen(
@@ -56,12 +85,17 @@ fun SetValuesScreen(
 ) {
     var page by remember { mutableStateOf(SettingsPage.MENU) }
 
-    BackHandler {
-        page = when (page) {
-            SettingsPage.MENU -> { onDone(); SettingsPage.MENU }
-            SettingsPage.ZONES, SettingsPage.PREFERENCES -> SettingsPage.MENU
-            SettingsPage.RINGING, SettingsPage.EXPORT, SettingsPage.DELETE, SettingsPage.NAV_FILES, SettingsPage.SENSORS, SettingsPage.MAP -> SettingsPage.PREFERENCES        }
+    // Un niveau en arrière ; depuis le menu principal, on quitte les réglages
+    val goBack: () -> Unit = {
+        val parent = page.parent
+        if (parent == null) {
+            onDone()
+        } else {
+            page = parent
+        }
     }
+
+    BackHandler { goBack() }
 
     Surface(
         modifier = Modifier.fillMaxSize().systemBarsPadding(),
@@ -69,55 +103,87 @@ fun SetValuesScreen(
     ) {
         when (page) {
             SettingsPage.MENU -> MenuPage(
-                onZones = { page = SettingsPage.ZONES },
-                onPreferences = { page = SettingsPage.PREFERENCES },
-                onBack = onDone
+                title = "Paramètres",
+                entries = listOf(
+                    MenuEntry("Préférences") { page = SettingsPage.PREFERENCES },
+                    MenuEntry("Réglages") { page = SettingsPage.SETTINGS },
+                    MenuEntry("Gestion des fichiers") { page = SettingsPage.FILES }
+                ),
+                onBack = goBack
             )
-            SettingsPage.ZONES -> ZonesPage(onBack = { page = SettingsPage.MENU })
-            SettingsPage.PREFERENCES -> PreferencesPage(
-                onRinging = { page = SettingsPage.RINGING },
-                onExport = { page = SettingsPage.EXPORT },
-                onDelete = { page = SettingsPage.DELETE },
-                onNavFiles = { page = SettingsPage.NAV_FILES },
-                onSensors = { page = SettingsPage.SENSORS },
-                onMap = { page = SettingsPage.MAP },
-                onBack = { page = SettingsPage.MENU }
+
+            // 1 - Préférences
+            SettingsPage.PREFERENCES -> MenuPage(
+                title = "Préférences",
+                entries = listOf(
+                    MenuEntry("Rotation de la carte") { page = SettingsPage.ROTATION },
+                    MenuEntry("Unités") { page = SettingsPage.UNITS },
+                    MenuEntry("Sonnerie") { page = SettingsPage.RINGING }
+                ),
+                onBack = goBack
             )
-            SettingsPage.RINGING -> RingingPage(onBack = { page = SettingsPage.PREFERENCES })
-            SettingsPage.EXPORT -> ExportRidePage(onBack = { page = SettingsPage.PREFERENCES })
-            SettingsPage.DELETE -> DeleteRidePage(onBack = { page = SettingsPage.PREFERENCES })
-            SettingsPage.NAV_FILES -> NavFilesPage(
-                currentPosition = currentPosition,
-                onBack = { page = SettingsPage.PREFERENCES }
+            SettingsPage.ROTATION -> MapSettingsPage(onBack = goBack)
+            SettingsPage.UNITS -> MenuPage(
+                title = "Unités",
+                entries = listOf(
+                    MenuEntry("vitesse verticale") { page = SettingsPage.VERTICAL_SPEED },
+                ),
+                onBack = goBack
             )
-            SettingsPage.SENSORS -> SensorsPage(onBack = { page = SettingsPage.PREFERENCES })
-            SettingsPage.MAP -> MapSettingsPage(onBack = { page = SettingsPage.PREFERENCES })
+            SettingsPage.VERTICAL_SPEED -> VerticalSpeedPage(onBack = goBack)
+            SettingsPage.RINGING -> RingingPage(onBack = goBack)
+
+            // 2 - Réglages
+            SettingsPage.SETTINGS -> MenuPage(
+                title = "Réglages",
+                entries = listOf(
+                    MenuEntry("Définir les zones (W & bpm)") { page = SettingsPage.ZONES },
+                    MenuEntry("Nom d'utilisateur") { page = SettingsPage.USER_NAME },
+                    MenuEntry("Numéro de série") { page = SettingsPage.SERIAL_NUMBER },
+                    MenuEntry("Réglage du capteur de température") { page = SettingsPage.SENSORS }
+                ),
+                onBack = goBack
+            )
+            SettingsPage.ZONES -> ZonesPage(onBack = goBack)
+            SettingsPage.USER_NAME -> UserNamePage(onBack = goBack)
+            SettingsPage.SERIAL_NUMBER -> SerialNumberPage(onBack = goBack)
+            SettingsPage.SENSORS -> SensorsPage(onBack = goBack)
+
+            // 3 - Gestion des fichiers
+            SettingsPage.FILES -> MenuPage(
+                title = "Gestion des fichiers",
+                entries = listOf(
+                    MenuEntry("Exporter une sortie") { page = SettingsPage.EXPORT },
+                    MenuEntry("Supprimer des sorties") { page = SettingsPage.DELETE },
+                    MenuEntry("Actualiser les fichiers de navigation") { page = SettingsPage.NAV_FILES }
+                ),
+                onBack = goBack
+            )
+            SettingsPage.EXPORT -> ExportRidePage(onBack = goBack)
+            SettingsPage.DELETE -> DeleteRidePage(onBack = goBack)
+            SettingsPage.NAV_FILES -> NavFilesPage(currentPosition = currentPosition, onBack = goBack)
         }
     }
 }
-
 // ---------------------------------------------------------------
-// Page 1 : menu principal
+// Menu générique : un titre, une liste de boutons, un bouton Retour
 // ---------------------------------------------------------------
 @Composable
-private fun MenuPage(onZones: () -> Unit, onPreferences: () -> Unit, onBack: () -> Unit) {
+private fun MenuPage(title: String, entries: List<MenuEntry>, onBack: () -> Unit) {
     Column(
         modifier = Modifier.fillMaxSize().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Button(onClick = onZones, modifier = Modifier.fillMaxWidth()) {
-            Text("Définir les zones (W & bpm)")
-        }
-        Button(onClick = onPreferences, modifier = Modifier.fillMaxWidth()) {
-            Text("Préférences")
+        Text(title, style = MaterialTheme.typography.titleMedium)
+        entries.forEach { entry ->
+            Button(onClick = entry.onClick, modifier = Modifier.fillMaxWidth()) {
+                Text(entry.label)
+            }
         }
         Spacer(Modifier.weight(1f))
-        OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) {
-            Text("Retour")
-        }
+        OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text("Retour") }
     }
 }
-
 // ---------------------------------------------------------------
 // Page 2 : zones (champs compacts, 2 par ligne, scrollable)
 // ---------------------------------------------------------------
@@ -206,35 +272,7 @@ private fun ZoneField(
 }
 
 // ---------------------------------------------------------------
-// Page 3 : préférences
-// ---------------------------------------------------------------
-@Composable
-private fun PreferencesPage(
-    onRinging: () -> Unit,
-    onExport: () -> Unit,
-    onDelete: () -> Unit,
-    onNavFiles: () -> Unit,
-    onSensors: () -> Unit,
-    onMap: () -> Unit,
-    onBack: () -> Unit,
-) {
-    Column(
-        modifier = Modifier.fillMaxSize().padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Button(onClick = onExport, modifier = Modifier.fillMaxWidth()) { Text("Exporter une sortie") }
-        Button(onClick = onDelete, modifier = Modifier.fillMaxWidth()) { Text("Supprimer des sorties") }
-        Button(onClick = onRinging, modifier = Modifier.fillMaxWidth()) { Text("Sonnerie") }
-        Button(onClick = onNavFiles, modifier = Modifier.fillMaxWidth()) { Text("Actualiser les fichiers de navigation") }
-        Button(onClick = onSensors, modifier = Modifier.fillMaxWidth()) { Text("Réglage du capteurs de température")}
-        Button(onClick = onMap, modifier = Modifier.fillMaxWidth()) { Text("rotation de la carte") }
-        Spacer(Modifier.weight(1f))
-        OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text("Retour") }
-    }
-}
-
-// ---------------------------------------------------------------
-// Page 4 : sonnerie
+// Page : sonnerie
 // ---------------------------------------------------------------
 @Composable
 private fun RingingPage(onBack: () -> Unit) {
@@ -749,7 +787,7 @@ private fun SensorsPage(onBack: () -> Unit) {
                     AppSettings.tempWindSensibility = wind
                     AppSettings.save(context)
                 },
-                help = "0 = le vent n'influence pas la mesure. Plus la valeur est grande, plus le vent modifie la mesure."
+                help = "0 = le vent n'influence pas la mesure. Plus la valeur est grande, plus le vent atténue l'influence d'une surexposition au soleil."
             )
 
             Text("Constante de temps : $timeConstant s")
@@ -844,4 +882,133 @@ private fun SensibilitySlider(
         )
         Text(help, style = MaterialTheme.typography.bodySmall)
     }
+}
+
+// ---------------------------------------------------------------
+// Unités : vitesse verticale
+// ---------------------------------------------------------------
+@Composable
+private fun VerticalSpeedPage(onBack: () -> Unit) {
+    val context = LocalContext.current
+    var unit by remember { mutableStateOf(AppSettings.verticalSpeedUnit) }
+
+    Column(
+        modifier = Modifier.fillMaxSize().padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text("Unités", style = MaterialTheme.typography.titleMedium)
+        Text("Vitesse verticale")
+
+        VerticalSpeedUnit.entries.forEach { option ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .selectable(
+                        selected = unit == option,
+                        onClick = {
+                            unit = option
+                            AppSettings.verticalSpeedUnit = option
+                            AppSettings.save(context)
+                        },
+                        role = Role.RadioButton
+                    ),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                RadioButton(selected = unit == option, onClick = null)
+                Text(option.label, modifier = Modifier.padding(start = 8.dp))
+            }
+        }
+
+        Spacer(Modifier.weight(1f))
+        OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text("Retour") }
+    }
+}
+
+// ---------------------------------------------------------------
+// Page de saisie d'un texte (nom d'utilisateur, numéro de série)
+// ---------------------------------------------------------------
+@Composable
+private fun TextSettingPage(
+    title: String,
+    help: String,
+    initialValue: String,
+    sanitize: (String) -> String,         // nettoie ce que l'utilisateur tape
+    isValid: (String) -> Boolean,         // le bouton Enregistrer n'est actif que si c'est valide
+    onSave: (String) -> Unit,
+    onBack: () -> Unit,
+    suffix: String? = null,
+    keyboardType: KeyboardType = KeyboardType.Text
+) {
+    var text by remember { mutableStateOf(initialValue) }
+
+    Column(
+        modifier = Modifier.fillMaxSize().padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text(title, style = MaterialTheme.typography.titleMedium)
+
+        OutlinedTextField(
+            value = text,
+            onValueChange = { text = sanitize(it) },
+            singleLine = true,
+            suffix = if (suffix != null) { { Text(suffix) } } else null,
+            keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
+            modifier = Modifier.fillMaxWidth()
+        )
+        Text(help, style = MaterialTheme.typography.bodySmall)
+
+        Spacer(Modifier.weight(1f))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = onBack, modifier = Modifier.weight(1f)) { Text("Retour") }
+            Button(
+                onClick = {
+                    onSave(text)
+                    onBack()
+                },
+                enabled = isValid(text),
+                modifier = Modifier.weight(1f)
+            ) { Text("Enregistrer") }
+        }
+    }
+}
+
+@Composable
+private fun UserNamePage(onBack: () -> Unit) {
+    val context = LocalContext.current
+    TextSettingPage(
+        title = "Nom d'utilisateur",
+        help = "Un prénom ou un pseudo (${AppSettings.MAX_USER_NAME_LENGTH} caractères au maximum) qui vous est associé lors d'un partage de position.\n\n" +
+                "Pour des raisons de résilience, aucun nom d'utilisateur n'est stocké sur serveur. Plusieurs utilisateurs peuvent donc porter le même nom, " +
+                "n'étant alors distinguables que par le numéro de série lors d'un partage de position",
+        initialValue = AppSettings.userName,
+        sanitize = { input -> input.filter { it != '\n' && it != '\r' }.take(AppSettings.MAX_USER_NAME_LENGTH) },
+        isValid = { true },
+        onSave = {
+            AppSettings.userName = it.trim()
+            AppSettings.save(context)
+        },
+        onBack = onBack
+    )
+}
+
+@Composable
+private fun SerialNumberPage(onBack: () -> Unit) {
+    val context = LocalContext.current
+    TextSettingPage(
+        title = "Numéro de série",
+        help = "Numéro de série du Garmin Edge 1030 Plus écrit dans le fichier .fit " +
+                "(inférieur à 4 294 967 295). " +
+                "Lors d'un partage de position, peut servir à différencier deux utilisateurs ayant le même identifiant",
+        initialValue = AppSettings.serialNumber.toString(),
+        sanitize = { input -> input.filter { it in '0'..'9' }.take(10) },
+        isValid = { text -> text.toLongOrNull()?.let { it in 1L..AppSettings.MAX_SERIAL_NUMBER } == true },
+        keyboardType = KeyboardType.Number,
+        onSave = { text ->
+            text.toLongOrNull()?.let {
+                AppSettings.serialNumber = it
+                AppSettings.save(context)
+            }
+        },
+        onBack = onBack
+    )
 }

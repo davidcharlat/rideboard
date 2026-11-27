@@ -1,5 +1,6 @@
 package com.example.rideboard.ui.views
 
+import android.util.Log.v
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -27,6 +28,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.rideboard.AppSettings
+import com.example.rideboard.VerticalSpeedUnit
 import com.example.rideboard.buffer.GpsBuffer
 import com.example.rideboard.ui.computeFontSize
 import com.example.rideboard.utils.ScreenValues
@@ -38,6 +41,13 @@ fun VerticalSpeedView(
     screenValues: ScreenValues
 ) {
     val textMeasurer = rememberTextMeasurer()
+    val unit = AppSettings.verticalSpeedUnit
+    val longestText = (
+            if (unit == VerticalSpeedUnit.METERS_PER_HOUR) " Résistance:   %.0f".format(10.0 * (screenValues.maxVerticalSpeed15 * unit.factor/10.0 + 0.5).toInt()) +
+            "        / %.0f ".format(10.0 * (screenValues.maxVerticalSpeed15 * unit.factor/10.0 + 0.5).toInt())
+            else "Résistance:   %.2f".format(screenValues.maxVerticalSpeed15 * unit.factor) +
+            "        / %.2f ".format(screenValues.maxVerticalSpeed15 * unit.factor)
+            )
 
     Column(
         modifier = Modifier
@@ -70,7 +80,8 @@ fun VerticalSpeedView(
                     with(LocalDensity.current) { (availableHeightPx * 0.3f).toSp() }
                 val maxValueFont =
                     with(LocalDensity.current) { (availableHeightPx * 0.6f).toSp() }
-
+                val text = if (unit == VerticalSpeedUnit.METERS_PER_HOUR) " %.0f %s ".format(screenValues.verticalSpeed * unit.factor, unit.label)
+                    else " %.2f %s ".format(screenValues.verticalSpeed * unit.factor, unit.label)
                 val labelFont = computeFontSize(
                     textMeasurer = textMeasurer,
                     values = listOf("  vitesse verticale  "),
@@ -80,7 +91,7 @@ fun VerticalSpeedView(
                 ) * 1.2f
                 val valueFont = computeFontSize(
                     textMeasurer = textMeasurer,
-                    values = listOf("  %.2f m/s  ".format(screenValues.verticalSpeed)),
+                    values = listOf(text),
                     availableWidthPx = availableWidthPx,
                     maxFontSize = maxValueFont,
                     minFontSize = 8.sp
@@ -98,7 +109,7 @@ fun VerticalSpeedView(
                         textAlign = TextAlign.Center
                     )
                     Text(
-                        text = "  %.2f m/s  ".format(screenValues.verticalSpeed),
+                        text = text,
                         color = Color.Gray,
                         fontSize = valueFont,
                         maxLines = 1,
@@ -125,14 +136,15 @@ fun VerticalSpeedView(
             ) {
                 val availableWidthPx = with(LocalDensity.current) { maxWidth.toPx() }
                 val availableHeightPx = with(LocalDensity.current) { maxHeight.toPx() }
-
                 // Taille max bornée à la fois par la hauteur du bloc et par la largeur du texte
                 val maxValueFont =
                     with(LocalDensity.current) { (availableHeightPx * 0.9f).toSp() }
+                val text = if (unit == VerticalSpeedUnit.METERS_PER_HOUR) " %.0f %s ".format(10.0 * (screenValues.verticalSpeed4 * unit.factor/10.0 + 0.5).toInt(), unit.label)
+                else " %.2f %s ".format(screenValues.verticalSpeed4 * unit.factor, unit.label)
 
                 val valueFont = computeFontSize(
                     textMeasurer = textMeasurer,
-                    values = listOf("  %.2f m/s  ".format(screenValues.verticalSpeed4)),
+                    values = listOf(text),
                     availableWidthPx = availableWidthPx,
                     maxFontSize = maxValueFont,
                     minFontSize = 8.sp
@@ -142,7 +154,7 @@ fun VerticalSpeedView(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
-                        text = "  %.2f m/s  ".format(screenValues.verticalSpeed4),
+                        text = text,
                         color = Color.White,
                         fontSize = valueFont,
                         maxLines = 1,
@@ -189,17 +201,15 @@ fun VerticalSpeedView(
                 ) {
                     val availableWidthPx = with(LocalDensity.current) { maxWidth.toPx() }
                     val availableHeightPx = with(LocalDensity.current) { maxHeight.toPx() }
-
-                    val maxValueFont =
-                        with(LocalDensity.current) { (availableHeightPx * 0.9f).toSp() }
+                    val maxValueFont = with(LocalDensity.current) { (availableHeightPx * 0.9f).toSp() }
+                    val text1 = (if (unit == VerticalSpeedUnit.METERS_PER_HOUR) " n: %.0f   ".format(10.0 * (screenValues.minVerticalSpeed * unit.factor/10.0 + 0.5).toInt())
+                    else "n: %.2f    ".format(screenValues.minVerticalSpeed * unit.factor))
+                    val text2 = (if (unit == VerticalSpeedUnit.METERS_PER_HOUR) "x: %.0f ".format(screenValues.maxVerticalSpeed * unit.factor)
+                    else "x: %.2f ".format(screenValues.maxVerticalSpeed * unit.factor))
 
                     val valueFont = computeFontSize(
                         textMeasurer = textMeasurer,
-                        values = listOf(
-                            "%.2f   ".format(screenValues.minVerticalSpeed) + "x: %.2f ".format(
-                                screenValues.maxVerticalSpeed
-                            )
-                        ),
+                        values = listOf("$text1 $text2"),
                         availableWidthPx = availableWidthPx,
                         maxFontSize = maxValueFont,
                         minFontSize = 8.sp
@@ -209,7 +219,7 @@ fun VerticalSpeedView(
                         horizontalArrangement = Arrangement.Center
                     ) {
                         Text(
-                            text = "  %.2f ".format(screenValues.minVerticalSpeed),
+                            text = text1,
                             color = Color.White,
                             fontSize = valueFont,
                             maxLines = 1,
@@ -217,7 +227,7 @@ fun VerticalSpeedView(
                             textAlign = TextAlign.Center
                         )
                         Text(
-                            text = "  %.2f ".format(screenValues.maxVerticalSpeed),
+                            text = text2,
                             color = Color.White,
                             fontSize = valueFont,
                             maxLines = 1,
@@ -264,17 +274,14 @@ fun VerticalSpeedView(
                 ) {
                     val availableWidthPx = with(LocalDensity.current) { maxWidth.toPx() }
                     val availableHeightPx = with(LocalDensity.current) { maxHeight.toPx() }
-
-                    val maxValueFont =
-                        with(LocalDensity.current) { (availableHeightPx * 0.6f).toSp() }
-
+                    val maxValueFont = with(LocalDensity.current) { (availableHeightPx * 0.6f).toSp() }
+                    val text1 = if (unit == VerticalSpeedUnit.METERS_PER_HOUR) "Résistance:   %.0f".format(10.0 * (screenValues.verticalSpeed15 * unit.factor/10.0 + 0.5).toInt())
+                        else "Résistance:   %.2f".format(screenValues.verticalSpeed15 * unit.factor)
+                    val text2 = if (unit == VerticalSpeedUnit.METERS_PER_HOUR) "   / %.0f ".format(10.0 * (screenValues.maxVerticalSpeed15 * unit.factor/10.0 + 0.5).toInt())
+                        else "        / %.2f ".format(screenValues.maxVerticalSpeed15 * unit.factor)
                     val valueFont = computeFontSize(
                         textMeasurer = textMeasurer,
-                        values = listOf(
-                            "Résistance: %.2f".format(screenValues.verticalSpeed15) + "          / %.2f ".format(
-                                screenValues.maxVerticalSpeed15
-                            )
-                        ),
+                        values = listOf(longestText),
                         availableWidthPx = max(0.5f, availableWidthPx - 100),
                         maxFontSize = maxValueFont,
                         minFontSize = 8.sp
@@ -285,7 +292,7 @@ fun VerticalSpeedView(
                         horizontalArrangement = Arrangement.Center
                     ) {
                         Text(
-                            text = "Résistance:    %.2f".format(screenValues.verticalSpeed15),
+                            text = text1,
                             color = Color.White,
                             fontSize = valueFont,
                             maxLines = 1,
@@ -293,7 +300,7 @@ fun VerticalSpeedView(
                             textAlign = TextAlign.Center
                         )
                         Text(
-                            text = "        / %.2f ".format(screenValues.maxVerticalSpeed15),
+                            text = text2,
                             color = Color(0xFFFFCF00),
                             fontSize = valueFont,
                             maxLines = 1,
@@ -310,7 +317,7 @@ fun VerticalSpeedView(
             ) {
                 Button(
                     onClick = {
-                        com.example.rideboard.buffer.GpsBuffer.getLast()?.gpsPointStringToReset = "maxVerticalSpeed15"
+                        GpsBuffer.getLast()?.gpsPointStringToReset = "maxVerticalSpeed15"
                     },
                     modifier = Modifier.size(20.dp),
                     contentPadding = PaddingValues(0.dp),
@@ -341,17 +348,15 @@ fun VerticalSpeedView(
                 ) {
                     val availableWidthPx = with(LocalDensity.current) { maxWidth.toPx() }
                     val availableHeightPx = with(LocalDensity.current) { maxHeight.toPx() }
-
-                    val maxValueFont =
-                        with(LocalDensity.current) { (availableHeightPx * 0.6f).toSp() }
+                    val maxValueFont = with(LocalDensity.current) { (availableHeightPx * 0.6f).toSp() }
+                    val text1 = if (unit == VerticalSpeedUnit.METERS_PER_HOUR) "Seuil:               %.0f ".format((10.0 * (screenValues.verticalSpeed125 * unit.factor/10.0 + 0.5).toInt()))
+                    else "Seuil:               %.2f ".format(screenValues.verticalSpeed125 * unit.factor)
+                    val text2 = if (unit == VerticalSpeedUnit.METERS_PER_HOUR) "  / %.0f ".format((10.0 * (screenValues.maxVerticalSpeed125 * unit.factor/10.0 + 0.5).toInt()))
+                    else "       / %.2f ".format(screenValues.maxVerticalSpeed125 * unit.factor)
 
                     val valueFont = computeFontSize(
                         textMeasurer = textMeasurer,
-                        values = listOf(
-                            "Résistance: %.2f".format(screenValues.verticalSpeed15) + "          / %.2f ".format(
-                                screenValues.maxVerticalSpeed15
-                            )
-                        ),
+                        values = listOf(longestText),
                         availableWidthPx = max(0.5f, availableWidthPx - 100),
                         maxFontSize = maxValueFont,
                         minFontSize = 8.sp
@@ -362,7 +367,7 @@ fun VerticalSpeedView(
                         horizontalArrangement = Arrangement.Center
                     ) {
                         Text(
-                            text = "Seuil:               %.2f ".format(screenValues.verticalSpeed125),
+                            text = text1,
                             color = Color.White,
                             fontSize = valueFont,
                             maxLines = 1,
@@ -370,7 +375,7 @@ fun VerticalSpeedView(
                             textAlign = TextAlign.Center
                         )
                         Text(
-                            text = "       / %.2f ".format(screenValues.maxVerticalSpeed125),
+                            text = text2,
                             color = Color(0xFFFFCF00),
                             fontSize = valueFont,
                             maxLines = 1,
@@ -387,7 +392,7 @@ fun VerticalSpeedView(
             ) {
                 Button(
                     onClick = {
-                        com.example.rideboard.buffer.GpsBuffer.getLast()?.gpsPointStringToReset = "maxVerticalSpeed125"
+                        GpsBuffer.getLast()?.gpsPointStringToReset = "maxVerticalSpeed125"
                     },
                     modifier = Modifier.size(20.dp),
                     contentPadding = PaddingValues(0.dp),
@@ -418,17 +423,16 @@ fun VerticalSpeedView(
                 ) {
                     val availableWidthPx = with(LocalDensity.current) { maxWidth.toPx() }
                     val availableHeightPx = with(LocalDensity.current) { maxHeight.toPx() }
+                    val maxValueFont = with(LocalDensity.current) { (availableHeightPx * 0.6f).toSp() }
+                    val text1 = if (unit == VerticalSpeedUnit.METERS_PER_HOUR) "Endurance:     %.0f ".format((10.0 * (screenValues.verticalSpeed1000 * unit.factor/10.0 + 0.5).toInt()))
+                    else "Endurance:     %.2f ".format(screenValues.verticalSpeed1000 * unit.factor)
+                    val text2 = if (unit == VerticalSpeedUnit.METERS_PER_HOUR) "  / %.0f ".format((10.0 * (screenValues.maxVerticalSpeed1000 * unit.factor/10.0 + 0.5).toInt()))
+                    else "       / %.2f ".format(screenValues.maxVerticalSpeed1000 * unit.factor)
 
-                    val maxValueFont =
-                        with(LocalDensity.current) { (availableHeightPx * 0.6f).toSp() }
 
                     val valueFont = computeFontSize(
                         textMeasurer = textMeasurer,
-                        values = listOf(
-                            "Résistance: %.2f".format(screenValues.verticalSpeed15) + "          / %.2f ".format(
-                                screenValues.maxVerticalSpeed15
-                            )
-                        ),
+                        values = listOf(longestText),
                         availableWidthPx = max(0.5f, availableWidthPx - 100),
                         maxFontSize = maxValueFont,
                         minFontSize = 8.sp
@@ -439,7 +443,7 @@ fun VerticalSpeedView(
                         horizontalArrangement = Arrangement.Center
                     ) {
                         Text(
-                            text = "Endurance:     %.2f ".format(screenValues.verticalSpeed1000),
+                            text = text1,
                             color = Color.White,
                             fontSize = valueFont,
                             maxLines = 1,
@@ -447,7 +451,7 @@ fun VerticalSpeedView(
                             textAlign = TextAlign.Center
                         )
                         Text(
-                            text = "       / %.2f  ".format(screenValues.maxVerticalSpeed1000),
+                            text = text2,
                             color = Color(0xFFFFBF00),
                             fontSize = valueFont,
                             maxLines = 1,
@@ -464,7 +468,7 @@ fun VerticalSpeedView(
             ) {
                 Button(
                     onClick = {
-                        com.example.rideboard.buffer.GpsBuffer.getLast()?.gpsPointStringToReset = "maxVerticalSpeed1000"
+                        GpsBuffer.getLast()?.gpsPointStringToReset = "maxVerticalSpeed1000"
                     },
                     modifier = Modifier.size(20.dp),
                     contentPadding = PaddingValues(0.dp),
@@ -474,6 +478,5 @@ fun VerticalSpeedView(
                 }
             }
         }
-
     }
 }

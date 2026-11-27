@@ -16,6 +16,7 @@ data class GpsSample(
     var altitudeLidarHdMnt: Double? = null,
     var altitudeLidarHdMns: Double? = null,
 
+    var gpsPointLastMovingTimestamp: Long? = null,
     var gpsPointSpeed :Double = 0.0,
     var gpsPointAcceleration :Double = 0.0,
     var gpsPointVerticalSpeed :Double = 0.0,
