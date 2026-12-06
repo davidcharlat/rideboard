@@ -202,9 +202,9 @@ fun VerticalSpeedView(
                     val availableWidthPx = with(LocalDensity.current) { maxWidth.toPx() }
                     val availableHeightPx = with(LocalDensity.current) { maxHeight.toPx() }
                     val maxValueFont = with(LocalDensity.current) { (availableHeightPx * 0.9f).toSp() }
-                    val text1 = (if (unit == VerticalSpeedUnit.METERS_PER_HOUR) " n: %.0f   ".format(10.0 * (screenValues.minVerticalSpeed * unit.factor/10.0 + 0.5).toInt())
-                    else "n: %.2f    ".format(screenValues.minVerticalSpeed * unit.factor))
-                    val text2 = (if (unit == VerticalSpeedUnit.METERS_PER_HOUR) "x: %.0f ".format(screenValues.maxVerticalSpeed * unit.factor)
+                    val text1 = (if (unit == VerticalSpeedUnit.METERS_PER_HOUR) " n: %.0f    ".format(10.0 * (screenValues.minVerticalSpeed * unit.factor/10.0 + 0.5).toInt())
+                    else " n: %.2f    ".format(screenValues.minVerticalSpeed * unit.factor))
+                    val text2 = (if (unit == VerticalSpeedUnit.METERS_PER_HOUR) "x: %.0f ".format(10.0 * (screenValues.maxVerticalSpeed * unit.factor/10.0 + 0.5).toInt())
                     else "x: %.2f ".format(screenValues.maxVerticalSpeed * unit.factor))
 
                     val valueFont = computeFontSize(

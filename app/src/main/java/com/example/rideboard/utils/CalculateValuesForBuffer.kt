@@ -398,7 +398,7 @@ data class AccuracyOfCoordinates(
             sample.maxPowerTorque = previousMaxPowerTorque
             sample.maxCadence = previousMaxCadence
             sample.minOutTemperature = previousMinOutTemperature
-            sample.smoothedEffectiveIrradiance = newSmoothedEffectiveIrradiance
+            sample.smoothedEffectiveIrradiance = previousSmoothedEffectiveIrradiance
             sample.maxIrradiance = maxOrNull (previousMaxIrradiance, newGpsPoint.irradiance)
             sample.correctedOutTemperature = newCorrectedOutTemperature
             sample.totalRevolutions = previousTotalRevolutions
@@ -639,7 +639,7 @@ data class AccuracyOfCoordinates(
             sample.maxPowerTorque = previousMaxPowerTorque
             sample.maxCadence = previousMaxCadence
             sample.minOutTemperature = minOrNull(previousMinOutTemperature, previousGpsPoint.correctedOutTemperature)
-            sample.smoothedEffectiveIrradiance = newSmoothedEffectiveIrradiance
+            sample.smoothedEffectiveIrradiance = previousSmoothedEffectiveIrradiance
             sample.maxIrradiance = maxOrNull (previousMaxIrradiance, newGpsPoint.irradiance)
             sample.durationMaxIrradiance = newDurationMaxIrradiance
             sample.correctedIrradiance = newCorrectedIrradiance

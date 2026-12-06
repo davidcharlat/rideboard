@@ -1114,7 +1114,7 @@ private fun PowerViewScreen2(
                 val availableWidthPx = with(LocalDensity.current) { (maxWidth - buttonSpace).toPx() }
                 val availableHeightPx = with(LocalDensity.current) { maxHeight.toPx() }
 
-                val textToPrint = if (screenValues.maxPowerTorque == null) " " else " avg: %.1f  ".format(screenValues.maxPowerTorque)
+                val textToPrint = if (screenValues.maxPowerTorque == null) " " else " max: %.1f  ".format(screenValues.maxPowerTorque)
 
                 val maxValueFont = with(LocalDensity.current) { (availableHeightPx * 0.65f).toSp() }
 

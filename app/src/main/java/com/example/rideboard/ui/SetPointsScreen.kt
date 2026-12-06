@@ -74,6 +74,8 @@ fun SetPointsScreen(
     rideViewModel: RideViewModel,
     onDone: () -> Unit
 ) {
+    rideViewModel.loadTrackFromTsv()
+
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     val trackPoints by rideViewModel.trackPoints
@@ -104,8 +106,6 @@ fun SetPointsScreen(
 
     var isProcessing by remember { mutableStateOf(false) }
 
-
-    rideViewModel.loadTrackFromTsv()
 
 
     // Charger les données détaillées du TSV lorsque l'on rentre en mode Ajout/suppression
@@ -1614,11 +1614,10 @@ private suspend fun deletePointsAndRecalculate(
     val tempFile = File(context.filesDir, "ride_temp.tsv")
     if (tempFile.exists()) tempFile.delete()
 
-    val linesCountBefore = validStartIndex
     val linesCountAfter = lines.size - (validEndIndex + 1)
 
     // Cas 1: Suppression de TOUS les points
-    if (linesCountBefore == 0 && linesCountAfter == 0) {
+    if (validStartIndex == 0 && linesCountAfter == 0) {
         rideFile.writeText("")
         GpsBuffer.clear()
         withContext(Dispatchers.Main) {
@@ -1640,7 +1639,7 @@ private suspend fun deletePointsAndRecalculate(
         var deltaDenivele = 0.0
         var deltaTime = 0.0
 
-        if (linesCountBefore > 0) {
+        if (validStartIndex > 0) {
             // Tronçon supprimé au milieu ou à la fin
             val lastCopiedTokens = lines[validStartIndex - 1].split("\t")
             val nextTokens = lines[validEndIndex + 1].split("\t")
@@ -1766,4 +1765,8 @@ private suspend fun deletePointsAndRecalculate(
     withContext(Dispatchers.Main) {
         rideViewModel.loadTrackFromTsv()
     }
+}
+
+fun renewRideTsv(){
+
 }
