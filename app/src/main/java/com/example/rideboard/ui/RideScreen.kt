@@ -330,6 +330,7 @@ fun RideScreen(
             plannedRoute = plannedRoute,
             isToggleBlocked = isToggleBlocked,
             isRecording = isRecording,
+            rideViewModel = rideViewModel,
             onConnectSensor = { type ->
                 pendingSensorType = type
                 permissionLauncher.launch(bluetoothPermissions)
@@ -353,7 +354,8 @@ fun RideContent(
     isToggleBlocked: Boolean,
     isRecording: Boolean,
     onConnectSensor: (SensorType) -> Unit,
-    onNavClick: () -> Unit
+    onNavClick: () -> Unit,
+    rideViewModel: RideViewModel
 ) {
     var currentTime by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var zoomedCard by remember { mutableStateOf<String?>(null) }
@@ -417,7 +419,8 @@ fun RideContent(
                     bottomInset = sensorBarHeight,
                     onNavClick = onNavClick,
                     routeRemaining = routeRemaining,
-                    speed = screenValues.speed
+                    speed = screenValues.speed,
+                    rideViewModel = rideViewModel
                 )
             } else {
                 Box(

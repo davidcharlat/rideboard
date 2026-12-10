@@ -21,6 +21,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,15 +39,21 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Point
 import com.example.rideboard.AppSettings
 import com.example.rideboard.R
 import com.example.rideboard.RideViewModel
 import com.example.rideboard.config.AppConfig
+import com.example.rideboard.server.SharedPosition
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.Marker
+import org.osmdroid.views.overlay.Overlay
 import org.osmdroid.views.overlay.Polyline
+import androidx.core.graphics.withRotation
 
 private const val MIN_SPEED_FOR_ROTATION = 1.0     // m/s (environ 3,6 km/h)
 
@@ -64,7 +71,8 @@ fun MapScreen(
     bottomInset: Dp = 0.dp,
     onNavClick: () -> Unit = {},
     routeRemaining: RideViewModel.RouteRemaining? = null,
-    speed: Double = 0.0
+    speed: Double = 0.0,
+    rideViewModel: RideViewModel
 ) {
     val scaleOverlay = remember { MapScaleOverlay() }
     val bottomInsetPx = with(LocalDensity.current) { bottomInset.toPx() }
@@ -79,6 +87,18 @@ fun MapScreen(
         }
     }
     val headingUp = AppSettings.mapHeadingUp
+    val sharedPositions by rideViewModel.sharedPositions.collectAsState()
+    val sharedOverlay = remember { SharedPositionsOverlay(context.resources.displayMetrics.density) }
+
+    DisposableEffect(mapView, sharedOverlay) {
+        mapView.overlays.add(0, sharedOverlay)      // sous la flèche de ma propre position
+        onDispose { mapView.overlays.remove(sharedOverlay) }
+    }
+
+    LaunchedEffect(sharedPositions) {
+        sharedOverlay.positions = sharedPositions
+        mapView.invalidate()
+    }
 
     LaunchedEffect(isToggleBlocked) {
         mapView.setMultiTouchControls(!isToggleBlocked)
@@ -118,6 +138,16 @@ fun MapScreen(
     LaunchedEffect(bottomInsetPx) {
         scaleOverlay.bottomInsetPx = bottomInsetPx
         mapView.invalidate()
+    }
+
+    LaunchedEffect(Unit) {
+        rideViewModel.startPositionsPolling()
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            rideViewModel.stopPositionsPolling()
+        }
     }
 
     var autoRecenter by remember { mutableStateOf(true) }
@@ -271,4 +301,56 @@ fun mathAngleToCompassBearing(angleRad: Double): Float {
     val angleDeg = Math.toDegrees(angleRad)
     val bearing =  angleDeg - 90.0
     return ((bearing % 360.0 + 360.0) % 360.0).toFloat()
+}
+
+private class SharedPositionsOverlay(density: Float) : Overlay() {
+
+    var positions: List<SharedPosition> = emptyList()
+
+    private val radius = 12f * density          // point de 24 dp de diamètre
+
+    private val fillPaint = Paint().apply {
+        style = Paint.Style.FILL
+        color = android.graphics.Color.rgb(255, 140, 0)
+        isAntiAlias = true
+    }
+    private val borderPaint = Paint().apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 3f * density
+        color = android.graphics.Color.WHITE
+        isAntiAlias = true
+    }
+    private val textPaint = Paint().apply {
+        color = android.graphics.Color.BLACK
+        textSize = 14f * density
+        textAlign = Paint.Align.CENTER
+        isAntiAlias = true
+    }
+    private val textOutline = Paint().apply {
+        color = android.graphics.Color.WHITE
+        textSize = 14f * density
+        textAlign = Paint.Align.CENTER
+        style = Paint.Style.STROKE
+        strokeWidth = 4f * density
+        isAntiAlias = true
+    }
+    private val point = Point()
+
+    override fun draw(canvas: Canvas, mapView: MapView, shadow: Boolean) {
+        if (shadow) return
+        val proj = mapView.projection
+        for (p in positions) {
+            proj.toPixels(GeoPoint(p.latitude, p.longitude), point)
+            val x = point.x.toFloat()
+            val y = point.y.toFloat()
+
+            canvas.withRotation(-mapView.mapOrientation, x, y) {
+                // annule la rotation de la carte pour que le point et le nom restent droits
+                drawCircle(x, y, radius, fillPaint)
+                drawCircle(x, y, radius, borderPaint)
+                drawText(p.name, x, y - radius - 6f, textOutline)
+                drawText(p.name, x, y - radius - 6f, textPaint)
+            }
+        }
+    }
 }

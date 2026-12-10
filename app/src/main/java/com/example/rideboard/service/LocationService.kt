@@ -6,17 +6,22 @@ import android.app.*
 import android.content.Context
 import android.content.Intent
 import android.os.IBinder
+import android.os.SystemClock
 import android.util.Log
 import androidx.annotation.RequiresPermission
 import androidx.core.app.NotificationCompat
 import com.example.rideboard.AppEvents
+import com.example.rideboard.AppSettings
 import com.example.rideboard.buffer.GpsBuffer
 import com.example.rideboard.buffer.GpsSample
 import com.example.rideboard.config.AppConfig
+import com.example.rideboard.server.RideBoardServer
+import com.example.rideboard.server.getUserId
 import com.example.rideboard.utils.LightSensorReader
 import com.example.rideboard.utils.calculateValuesForBuffer
 import com.google.android.gms.location.*
 import kotlinx.coroutines.*
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.max
@@ -39,12 +44,56 @@ class LocationService : Service() {
 
     private val serviceScope = CoroutineScope(Dispatchers.Default + Job())
 
+    private var userId: Long = 0L
+    private val positionSendInProgress = AtomicBoolean(false)
+    private var lastPositionSendElapsedMs: Long? = null
+    private val POSITION_SEND_INTERVAL_MS = 10_000L
+
+    private fun sendCurrentPosition(sample: GpsSample) {
+        val now = SystemClock.elapsedRealtime()
+
+        // Limitation à un envoi toutes les 10 secondes
+        synchronized(this) {
+            val last = lastPositionSendElapsedMs
+            if (last != null && now - last < POSITION_SEND_INTERVAL_MS)  return
+            // Évite plusieurs envois simultanés
+            if (!positionSendInProgress.compareAndSet(false, true)) return
+            lastPositionSendElapsedMs = now
+        }
+        // Copie des données avant de lancer la coroutine
+        val latitude = sample.gpsPointLatitude?:sample.latitude
+        val longitude = sample.gpsPointLongitude?:sample.longitude
+        val timestamp = sample.timestamp
+        val serialNb = AppSettings.serialNumber
+        val name = AppSettings.userName
+
+        serviceScope.launch {
+            try {
+                RideBoardServer.sendPosition(
+                    userId = userId,
+                    serialNb = serialNb,
+                    name = name,
+                    latitude = latitude,
+                    longitude = longitude,
+                    timestamp = timestamp
+                )
+            }
+            catch (e: CancellationException) { throw e } catch (e: Exception) { Log.e("RideBoard", "Erreur envoi position", e) }
+            finally {
+                positionSendInProgress.set(false)
+            }
+        }
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     @RequiresPermission(allOf = [Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION])
     override fun onCreate() {
         super.onCreate()
-        //mesure de l'iardiance
+        //lecture de l'userId
+        userId = getUserId(applicationContext)
+
+        //mesure de l'irradiance
         lightReader = LightSensorReader(applicationContext)
 
         // Initialisation du GPS
@@ -54,9 +103,6 @@ class LocationService : Service() {
             Priority.PRIORITY_HIGH_ACCURACY,
             1000L
         ).setMinUpdateIntervalMillis(1000L).build()
-
-        //val altitudeManager = AppConfig.altitudeManager ?: return
-
 
         locationCallback = object : LocationCallback() {
             override fun onLocationResult(locationResult: LocationResult) {
@@ -128,6 +174,7 @@ class LocationService : Service() {
                     correctGpsPosition1MeterToLeft(GpsBuffer)
                     processSampleForAltitudeAccuracy(sample)
                     calculateValuesForBuffer(applicationContext, GpsBuffer)
+                    if (AppSettings.isPositionSharingEnabled) sendCurrentPosition(sample)
                     AppConfig.gpsUpdatesFlow.tryEmit(Unit)
                     // Lance la récupération d'altitude
                     serviceScope.launch {
@@ -303,5 +350,3 @@ fun correctGpsPosition1MeterToLeft(buffer: GpsBuffer) {
         sample.longitude -= sin(lastDirection) * 0.000013 * correctionRate //+= idem
     }
 }
-
-

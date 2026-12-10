@@ -16,15 +16,21 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
-import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.AndroidViewModel
 import com.example.rideboard.brouter.RoutePlanner
 import com.example.rideboard.brouter.SegmentDownloader
 import com.example.rideboard.config.AppConfig
+import com.example.rideboard.server.RideBoardServer
+import com.example.rideboard.server.SharedPosition
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
 import org.osmdroid.util.GeoPoint
 import java.io.File
+import kotlin.time.Duration.Companion.milliseconds
 
 class RideViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -47,7 +53,10 @@ class RideViewModel(application: Application) : AndroidViewModel(application) {
     private fun publishRemaining() {
         val r = route
         _routeRemaining.value =
-            if (r == null) null else RouteRemaining(r.remainingMeters(routeStart), r.remainingAscent(routeStart))
+            if (r == null) null else RouteRemaining(
+                r.remainingMeters(routeStart),
+                r.remainingAscent(routeStart)
+            )
     }
 
     private fun setRoute(points: List<GeoPoint>) {
@@ -85,7 +94,9 @@ class RideViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-
+    //_________________________________________
+// planification d'itinéraire'
+//_________________________________________
     class PlannedRoute(val points: List<GeoPoint>, ascentThresholdM: Double = 0.0) {
 
         private val cum = DoubleArray(points.size)      // distance cumulée depuis le point 0 (m)
@@ -106,8 +117,11 @@ class RideViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
 
-        fun remainingMeters(from: Int): Double = if (points.isEmpty()) 0.0 else cum.last() - cum[from]
-        fun remainingAscent(from: Int): Double = if (points.isEmpty()) 0.0 else ascent.last() - ascent[from]
+        fun remainingMeters(from: Int): Double =
+            if (points.isEmpty()) 0.0 else cum.last() - cum[from]
+
+        fun remainingAscent(from: Int): Double =
+            if (points.isEmpty()) 0.0 else ascent.last() - ascent[from]
 
         fun findFirstWithin(lat: Double, lon: Double, from: Int, to: Int, thresholdM: Double): Int {
             val here = GeoPoint(lat, lon)
@@ -151,6 +165,7 @@ class RideViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
     }
+
     private val _routeVariants = mutableStateOf<List<List<GeoPoint>>>(emptyList())
     val routeVariants: State<List<List<GeoPoint>>> = _routeVariants
 
@@ -198,7 +213,12 @@ class RideViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun computeVariants(start: GeoPoint, end: GeoPoint, profile: String, profileParams: Map<String, String> = emptyMap()) {
+    fun computeVariants(
+        start: GeoPoint,
+        end: GeoPoint,
+        profile: String,
+        profileParams: Map<String, String> = emptyMap()
+    ) {
         if (_planning.value) return
         viewModelScope.launch {
             _planning.value = true
@@ -207,7 +227,12 @@ class RideViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 val app = getApplication<Application>()
 
-                val tiles = SegmentDownloader.tilesFor(start.latitude, start.longitude, end.latitude, end.longitude)
+                val tiles = SegmentDownloader.tilesFor(
+                    start.latitude,
+                    start.longitude,
+                    end.latitude,
+                    end.longitude
+                )
                 for (tile in tiles) {
                     _planStatus.value = "Téléchargement de $tile…"
                     if (!SegmentDownloader.download(app, tile)) {
@@ -219,12 +244,21 @@ class RideViewModel(application: Application) : AndroidViewModel(application) {
                 val planner = RoutePlanner(app)
                 for (idx in 0..3) {
                     _planStatus.value = "Calcul de l'itinéraire ${idx + 1}…"
-                    val result = planner.plan(start.latitude, start.longitude, end.latitude, end.longitude, profile, idx, profileParams)
+                    val result = planner.plan(
+                        start.latitude,
+                        start.longitude,
+                        end.latitude,
+                        end.longitude,
+                        profile,
+                        idx,
+                        profileParams
+                    )
                     val pair = result.getOrNull()
                     if (pair == null || pair.first.isEmpty()) {
                         Log.d("ROUTE", "variante $idx : ${result.exceptionOrNull()?.message}")
                         if (idx == 0) {
-                            _planStatus.value = "Échec : ${result.exceptionOrNull()?.message ?: "aucun itinéraire"}"
+                            _planStatus.value =
+                                "Échec : ${result.exceptionOrNull()?.message ?: "aucun itinéraire"}"
                             return@launch
                         }
                         break
@@ -310,5 +344,38 @@ class RideViewModel(application: Application) : AndroidViewModel(application) {
 
     fun clearTrack() {
         _trackPoints.value = emptyList()
+    }
+
+//________________________________________
+//   receptîons des positions partagées
+//________________________________________
+
+    private val _sharedPositions = MutableStateFlow<List<SharedPosition>>(emptyList())
+    val sharedPositions: StateFlow<List<SharedPosition>> = _sharedPositions
+
+    private var positionsPollingJob: Job? = null
+
+    fun startPositionsPolling() {
+        // Évite de lancer plusieurs boucles simultanément
+        if (positionsPollingJob?.isActive == true) return
+
+        positionsPollingJob = viewModelScope.launch {
+
+            while (isActive) {
+                try {
+                    _sharedPositions.value = RideBoardServer.getPositions()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.e("RideBoard", "Erreur récupération positions", e)
+                }
+                delay(10_000L.milliseconds)
+            }
+        }
+    }
+
+    fun stopPositionsPolling() {
+        positionsPollingJob?.cancel()
+        positionsPollingJob = null
     }
 }

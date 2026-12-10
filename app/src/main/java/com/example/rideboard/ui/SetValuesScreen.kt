@@ -54,6 +54,7 @@ private enum class SettingsPage(val parent: SettingsPage?) {
 
     // 1 - Préférences
     PREFERENCES(MENU),
+    SHARE_POSITION(PREFERENCES),
     ROTATION(PREFERENCES),
     UNITS(PREFERENCES),
     RINGING(PREFERENCES),
@@ -116,12 +117,14 @@ fun SetValuesScreen(
             SettingsPage.PREFERENCES -> MenuPage(
                 title = "Préférences",
                 entries = listOf(
+                    MenuEntry("Partage de position") { page = SettingsPage.SHARE_POSITION },
                     MenuEntry("Rotation de la carte") { page = SettingsPage.ROTATION },
                     MenuEntry("Unités") { page = SettingsPage.UNITS },
                     MenuEntry("Sonnerie") { page = SettingsPage.RINGING }
                 ),
                 onBack = goBack
             )
+            SettingsPage.SHARE_POSITION -> SharePositionPage (onBack = goBack)
             SettingsPage.ROTATION -> MapSettingsPage(onBack = goBack)
             SettingsPage.UNITS -> MenuPage(
                 title = "Unités",
@@ -1011,4 +1014,51 @@ private fun SerialNumberPage(onBack: () -> Unit) {
         },
         onBack = onBack
     )
+}
+
+// ---------------------------------------------------------------
+// partage de position
+// ---------------------------------------------------------------
+@Composable
+private fun SharePositionPage(onBack: () -> Unit) {
+    val context = LocalContext.current
+    var enabled by remember { mutableStateOf(AppSettings.isPositionSharingEnabled) }
+
+    Column(
+        modifier = Modifier.fillMaxSize().padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text("Partage de la position", style = MaterialTheme.typography.titleMedium)
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("Partager ma position")
+                Text(
+                    if (enabled) "Activé : ta position peut être partagée."
+                    else "Désactivé : aucune position n'est partagée.",
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+            Switch(
+                checked = enabled,
+                onCheckedChange = {
+                    enabled = it
+                    AppSettings.isPositionSharingEnabled = it
+                    AppSettings.save(context)
+                }
+            )
+        }
+
+        Text(
+            "Ce réglage devient actif immédiatement, sans que l'application ait besoin d'être relancée.",
+            style = MaterialTheme.typography.bodySmall
+        )
+
+        Spacer(Modifier.weight(1f))
+        OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text("Retour") }
+    }
 }
