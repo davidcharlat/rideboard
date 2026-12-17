@@ -3,21 +3,31 @@ package com.example.rideboard.ui
 import android.view.MotionEvent
 import android.view.View
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -54,6 +64,10 @@ import org.osmdroid.views.overlay.Marker
 import org.osmdroid.views.overlay.Overlay
 import org.osmdroid.views.overlay.Polyline
 import androidx.core.graphics.withRotation
+import kotlinx.coroutines.delay
+import kotlin.time.Duration.Companion.milliseconds
+import com.example.rideboard.server.parseUserKey
+import com.example.rideboard.server.userKey
 
 private const val MIN_SPEED_FOR_ROTATION = 1.0     // m/s (environ 3,6 km/h)
 
@@ -88,6 +102,8 @@ fun MapScreen(
     }
     val headingUp = AppSettings.mapHeadingUp
     val sharedPositions by rideViewModel.sharedPositions.collectAsState()
+    val selectedKeys by rideViewModel.selectedSharedKeys.collectAsState()
+    var showUsersDialog by remember { mutableStateOf(false) }
     val sharedOverlay = remember { SharedPositionsOverlay(context.resources.displayMetrics.density) }
 
     DisposableEffect(mapView, sharedOverlay) {
@@ -95,8 +111,15 @@ fun MapScreen(
         onDispose { mapView.overlays.remove(sharedOverlay) }
     }
 
-    LaunchedEffect(sharedPositions) {
-        sharedOverlay.positions = sharedPositions
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(60_000L.milliseconds)
+            mapView.invalidate()
+        }
+    }
+
+    LaunchedEffect(sharedPositions, selectedKeys) {
+        sharedOverlay.positions = sharedPositions.filter { it.userKey() in selectedKeys }
         mapView.invalidate()
     }
 
@@ -276,6 +299,16 @@ fun MapScreen(
                 //.padding(end = 8.dp, bottom = 8.dp),
                 //à utiliser si Button au lieu de IconButton:  contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp)
             ) { Text("Nav") }
+
+            IconButton(
+                onClick = { if (!isToggleBlocked) showUsersDialog = true },
+                modifier = Modifier.background(
+                    if (selectedKeys.isNotEmpty()) Color.Green.copy(alpha = 0.15f) else Color.Transparent,
+                    CircleShape
+                )
+            ) {
+                Icon(Icons.Default.Person, contentDescription = "Utilisateurs partagés")
+            }
         }
 
         if (!autoRecenter) {
@@ -287,6 +320,57 @@ fun MapScreen(
             ) {
                 Icon(Icons.Default.MyLocation, contentDescription = "Recentrer")
             }
+        }
+
+        if (showUsersDialog) {
+            val online = sharedPositions.map { it.userKey() }.toSet()
+            // utilisateurs actuels + utilisateurs cochés qui ne partagent plus
+            val allKeys = (online + selectedKeys)
+                .sortedBy { parseUserKey(it).second.lowercase() }
+
+            AlertDialog(
+                onDismissRequest = { showUsersDialog = false },
+                title = { Text("Positions partagées") },
+                text = {
+                    if (allKeys.isEmpty()) {
+                        Text("Personne ne partage sa position pour le moment.")
+                    } else {
+                        LazyColumn {
+                            items(allKeys, key = { it }) { k ->
+                                val (serial, name) = parseUserKey(k)
+                                val checked = k in selectedKeys
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { rideViewModel.setSharedUserSelected(k, !checked) },
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Checkbox(
+                                        checked = checked,
+                                        onCheckedChange = { rideViewModel.setSharedUserSelected(k, it) }
+                                    )
+                                    Column {
+                                        Text(name.ifEmpty { "(sans nom)" })
+                                        Text(
+                                            "n° $serial" + if (k in online) "" else " · ne partage plus",
+                                            style = MaterialTheme.typography.bodySmall
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { showUsersDialog = false }) { Text("Fermer") }
+                },
+                dismissButton = {
+                    Row {
+                        TextButton(onClick = { rideViewModel.selectAllShared(allKeys) }) { Text("Tout cocher") }
+                        TextButton(onClick = { rideViewModel.deselectAllShared() }) { Text("Tout décocher") }
+                    }
+                }
+            )
         }
     }
 }
@@ -307,7 +391,7 @@ private class SharedPositionsOverlay(density: Float) : Overlay() {
 
     var positions: List<SharedPosition> = emptyList()
 
-    private val radius = 12f * density          // point de 24 dp de diamètre
+    private val radius = 5f * density
 
     private val fillPaint = Paint().apply {
         style = Paint.Style.FILL
@@ -316,28 +400,35 @@ private class SharedPositionsOverlay(density: Float) : Overlay() {
     }
     private val borderPaint = Paint().apply {
         style = Paint.Style.STROKE
-        strokeWidth = 3f * density
+        strokeWidth = 2f * density
         color = android.graphics.Color.WHITE
         isAntiAlias = true
     }
     private val textPaint = Paint().apply {
         color = android.graphics.Color.BLACK
-        textSize = 14f * density
+        textSize = 10f * density
         textAlign = Paint.Align.CENTER
         isAntiAlias = true
     }
     private val textOutline = Paint().apply {
         color = android.graphics.Color.WHITE
-        textSize = 14f * density
+        textSize = 10f * density
         textAlign = Paint.Align.CENTER
         style = Paint.Style.STROKE
-        strokeWidth = 4f * density
+        strokeWidth = 2f * density
+        isAntiAlias = true
+    }
+
+    private val stalePaint = Paint().apply {
+        style = Paint.Style.FILL
+        color = android.graphics.Color.RED
         isAntiAlias = true
     }
     private val point = Point()
 
     override fun draw(canvas: Canvas, mapView: MapView, shadow: Boolean) {
         if (shadow) return
+        val now = System.currentTimeMillis()
         val proj = mapView.projection
         for (p in positions) {
             proj.toPixels(GeoPoint(p.latitude, p.longitude), point)
@@ -346,10 +437,11 @@ private class SharedPositionsOverlay(density: Float) : Overlay() {
 
             canvas.withRotation(-mapView.mapOrientation, x, y) {
                 // annule la rotation de la carte pour que le point et le nom restent droits
-                drawCircle(x, y, radius, fillPaint)
+                val stale = now - p.timestamp > 5 * 60_000L
+                drawCircle(x, y, radius, if (stale) stalePaint else fillPaint)
                 drawCircle(x, y, radius, borderPaint)
-                drawText(p.name, x, y - radius - 6f, textOutline)
-                drawText(p.name, x, y - radius - 6f, textPaint)
+                drawText(p.name, x, y - radius - 4f, textOutline)
+                drawText(p.name, x, y - radius - 4f, textPaint)
             }
         }
     }

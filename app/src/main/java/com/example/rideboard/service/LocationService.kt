@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.IBinder
 import android.os.SystemClock
+import android.location.Location
 import android.util.Log
 import androidx.annotation.RequiresPermission
 import androidx.core.app.NotificationCompat
@@ -35,10 +36,12 @@ class LocationService : Service() {
     companion object {
         const val ACTION_START_UPDATES = "com.example.rideboard.action.START_UPDATES"
         const val ACTION_STOP_UPDATES = "com.example.rideboard.action.STOP_UPDATES"
+        const val IDLE_INTERVAL_MS = 30_000L
     }
 
     private lateinit var fusedLocationClient: FusedLocationProviderClient
-    private lateinit var locationRequest: LocationRequest
+    private lateinit var highRequest: LocationRequest
+    private lateinit var lowRequest: LocationRequest
     private lateinit var locationCallback: LocationCallback
     private lateinit var lightReader: LightSensorReader
 
@@ -49,21 +52,22 @@ class LocationService : Service() {
     private var lastPositionSendElapsedMs: Long? = null
     private val POSITION_SEND_INTERVAL_MS = 10_000L
 
-    private fun sendCurrentPosition(sample: GpsSample) {
+    private fun sendCurrentPosition(sample: GpsSample) =
+        sendPosition(
+            sample.gpsPointLatitude ?: sample.latitude,
+            sample.gpsPointLongitude ?: sample.longitude,
+            sample.timestamp
+        )
+
+    private fun sendPosition(latitude: Double, longitude: Double, timestamp: Long) {
         val now = SystemClock.elapsedRealtime()
 
-        // Limitation à un envoi toutes les 10 secondes
         synchronized(this) {
             val last = lastPositionSendElapsedMs
-            if (last != null && now - last < POSITION_SEND_INTERVAL_MS)  return
-            // Évite plusieurs envois simultanés
+            if (last != null && now - last < POSITION_SEND_INTERVAL_MS) return
             if (!positionSendInProgress.compareAndSet(false, true)) return
             lastPositionSendElapsedMs = now
         }
-        // Copie des données avant de lancer la coroutine
-        val latitude = sample.gpsPointLatitude?:sample.latitude
-        val longitude = sample.gpsPointLongitude?:sample.longitude
-        val timestamp = sample.timestamp
         val serialNb = AppSettings.serialNumber
         val name = AppSettings.userName
 
@@ -77,11 +81,17 @@ class LocationService : Service() {
                     longitude = longitude,
                     timestamp = timestamp
                 )
-            }
-            catch (e: CancellationException) { throw e } catch (e: Exception) { Log.e("RideBoard", "Erreur envoi position", e) }
-            finally {
-                positionSendInProgress.set(false)
-            }
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) { Log.e("RideBoard", "Erreur envoi position", e) }
+            finally { positionSendInProgress.set(false) }
+        }
+    }
+
+    /** Échantillon reçu en mode économie : on publie la position et on la partage, sans calcul. */
+    private fun handleIdleLocation(location: Location) {
+        AppEvents.publishPosition(location.latitude, location.longitude, location.time)
+        if (AppSettings.isPositionSharingEnabled) {
+            sendPosition(location.latitude, location.longitude, location.time)
         }
     }
 
@@ -99,15 +109,22 @@ class LocationService : Service() {
         // Initialisation du GPS
         fusedLocationClient = LocationServices.getFusedLocationProviderClient(this)
 
-        locationRequest = LocationRequest.Builder(
-            Priority.PRIORITY_HIGH_ACCURACY,
-            1000L
-        ).setMinUpdateIntervalMillis(1000L).build()
+        highRequest = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 1000L)
+            .setMinUpdateIntervalMillis(1000L).build()
+
+        // Si la batterie prime sur la précision, on peut remplacer par PRIORITY_BALANCED_POWER_ACCURACY
+        lowRequest = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, IDLE_INTERVAL_MS)
+            .setMinUpdateIntervalMillis(IDLE_INTERVAL_MS).build()
 
         locationCallback = object : LocationCallback() {
             override fun onLocationResult(locationResult: LocationResult) {
 
                 for (location in locationResult.locations) {
+                    if (!AppConfig.isRecording) {          // mode économie : pas de calcul
+                        handleIdleLocation(location)
+                        continue
+                    }
+
                     val sample = GpsSample(
                         latitude = location.latitude,
                         longitude = location.longitude,
@@ -189,62 +206,59 @@ class LocationService : Service() {
         }
         // Démarre la localisation
         try {
+            fusedLocationClient.lastLocation.addOnSuccessListener { loc ->
+                if (loc != null) AppEvents.publishPosition(loc.latitude, loc.longitude, loc.time)
+            }
             startForeground(1, createNotification())
-            startLocationUpdates()
+            startLowPowerUpdates()
         } catch (e: Exception) {
             Log.e("LocationService", "Erreur au démarrage du service", e)
         }
     }
     @RequiresPermission(allOf = [Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION])
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        Log.d("LocationService", "onStartCommand reçu: ${intent?.action}")
-
         when (intent?.action) {
-            ACTION_STOP_UPDATES -> {
-                stopLocationUpdates()
+            ACTION_STOP_UPDATES -> {            // pause : on passe en mode économie
+                startLowPowerUpdates()
                 lightReader.stop()
-                Log.d("LocationService", "Updates GPS arrêtées")
             }
-            ACTION_START_UPDATES -> {
-                startLocationUpdates()
+            ACTION_START_UPDATES -> {           // enregistrement : 1 s
+                startHighFrequencyUpdates()
                 lightReader.start()
-                Log.d("LocationService", "Updates GPS démarrées")
             }
-            else -> {
-                // Comportement par défaut (démarrage initial)
+            else -> {                           // démarrage initial du service : mode économie
                 try {
                     startForeground(1, createNotification())
-                    startLocationUpdates()
-                    lightReader.start()
+                    startLowPowerUpdates()
                 } catch (e: Exception) {
                     Log.e("LocationService", "Erreur au démarrage du service", e)
                 }
             }
         }
-
         return START_STICKY
     }
 
     @RequiresPermission(allOf = [Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION])
-    private fun startLocationUpdates() {
+    private fun startHighFrequencyUpdates() = requestUpdates(highRequest, recording = true)
+
+    @RequiresPermission(allOf = [Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION])
+    private fun startLowPowerUpdates() = requestUpdates(lowRequest, recording = false)
+
+    @RequiresPermission(allOf = [Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION])
+    private fun requestUpdates(request: LocationRequest, recording: Boolean) {
         if (!::locationCallback.isInitialized) {
-            Log.e("LocationService", "locationCallback non initialisé : localisation non démarrée")
-            AppConfig.isRecording = false
+            Log.e("LocationService", "locationCallback non initialisé")
             return
         }
         try {
-            fusedLocationClient.requestLocationUpdates(locationRequest, locationCallback, mainLooper)
-                .addOnSuccessListener { AppConfig.isRecording = true }          // vrai seulement si la demande est acceptée
-                .addOnFailureListener { e ->
-                    Log.e("LocationService", "Échec du démarrage de la localisation", e)
-                    AppConfig.isRecording = false
-                }
+            // Avec le même callback, la nouvelle requête remplace la précédente
+            fusedLocationClient.requestLocationUpdates(request, locationCallback, mainLooper)
+                .addOnSuccessListener { AppConfig.isRecording = recording }
+                .addOnFailureListener { e -> Log.e("LocationService", "Échec du changement de mode GPS", e) }
         } catch (e: SecurityException) {
             Log.e("LocationService", "Permission de localisation refusée", e)
-            AppConfig.isRecording = false
         } catch (e: Exception) {
             Log.e("LocationService", "Erreur au démarrage de la localisation", e)
-            AppConfig.isRecording = false
         }
     }
 

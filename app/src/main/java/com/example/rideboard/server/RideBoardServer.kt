@@ -19,6 +19,13 @@ data class SharedPosition(
     val timestamp: Long
 )
 
+fun SharedPosition.userKey(): String = "$serialNb|$name"
+
+/** Retourne (numéro de série, nom) à partir d'une clé. */
+fun parseUserKey(key: String): Pair<String, String> {
+    val parts = key.split("|", limit = 2)
+    return parts[0] to parts.getOrElse(1) { "" }
+}
 
 object RideBoardServer {
 

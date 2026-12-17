@@ -18,7 +18,7 @@ object AppConfig {
     //var isToggleBlocked: Boolean = false
     var isLidarHdAvailable: Boolean = true
     var isIgnAvailable: Boolean = true
-    var isRecording by mutableStateOf(true)
+    var isRecording by mutableStateOf(false)
     var mapZoom: Double = 14.9
     lateinit var repository: AltitudeRepository
     lateinit var providers: Map<String, AltitudeProvider>

@@ -355,6 +355,23 @@ class RideViewModel(application: Application) : AndroidViewModel(application) {
 
     private var positionsPollingJob: Job? = null
 
+    private val _selectedSharedKeys = MutableStateFlow(AppSettings.selectedSharedUsers)
+    val selectedSharedKeys: StateFlow<Set<String>> = _selectedSharedKeys
+
+    private fun updateSelectedShared(newSet: Set<String>) {
+        _selectedSharedKeys.value = newSet
+        AppSettings.selectedSharedUsers = newSet
+        AppSettings.save(getApplication())
+    }
+
+    fun setSharedUserSelected(key: String, selected: Boolean) =
+        updateSelectedShared(if (selected) _selectedSharedKeys.value + key else _selectedSharedKeys.value - key)
+
+    fun selectAllShared(keys: Collection<String>) =
+        updateSelectedShared(_selectedSharedKeys.value + keys)
+
+    fun deselectAllShared() = updateSelectedShared(emptySet())
+
     fun startPositionsPolling() {
         // Évite de lancer plusieurs boucles simultanément
         if (positionsPollingJob?.isActive == true) return

@@ -72,6 +72,7 @@ import androidx.core.content.ContextCompat
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.runtime.saveable.rememberSaveable
 import com.example.rideboard.utils.SensorConnectionStatus
 import com.example.rideboard.utils.SensorType
 import androidx.compose.ui.Alignment
@@ -130,6 +131,8 @@ fun RideScreen(
     var showStravaUpload by remember { mutableStateOf(false) }
     var setValuesScreen by remember { mutableStateOf(false) }
     var setPointsScreen by remember { mutableStateOf(false) }
+    // Si l'enregistrement tourne déjà (activité recréée), on reste sur l'écran de sortie
+    var activityStarted by rememberSaveable { mutableStateOf(AppConfig.isRecording) }
 /*
     val rideFile = remember { File(context.filesDir, "ride.tsv") }
     var showStartupDialog by remember {
@@ -257,9 +260,18 @@ fun RideScreen(
         return
     }
 
-
-
-
+    if (!activityStarted) {
+        IdleMapScreen(
+            rideViewModel = rideViewModel,
+            onStart = {
+                val serviceIntent = Intent(context, LocationService::class.java)
+                    .apply { action = LocationService.ACTION_START_UPDATES }
+                context.startService(serviceIntent)
+                activityStarted = true
+            }
+        )
+        return
+    }
 
     LaunchedEffect(Unit) {
         snapshotFlow { AppConfig.isRecording }

@@ -39,12 +39,12 @@ class MainActivity : ComponentActivity() {
     ) { permissions ->
         val fineGranted = permissions[Manifest.permission.ACCESS_FINE_LOCATION] ?: false
         val coarseGranted = permissions[Manifest.permission.ACCESS_COARSE_LOCATION] ?: false
-        val networkGranted = permissions[Manifest.permission.ACCESS_NETWORK_STATE] ?: false
-        val internetGranted = permissions[Manifest.permission.INTERNET] ?: false
-        if ((fineGranted || coarseGranted) && networkGranted && internetGranted) {
+        //val networkGranted = permissions[Manifest.permission.ACCESS_NETWORK_STATE] ?: false
+        //val internetGranted = permissions[Manifest.permission.INTERNET] ?: false
+        if (fineGranted || coarseGranted) {
             startLocationService()
         } else {
-            Toast.makeText(this, "Permission de localisation, réseau et internet requise pour enregistrer vos sorties.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Permission de localisation requise pour enregistrer vos sorties.", Toast.LENGTH_LONG).show()
         }
     }
 

@@ -3,6 +3,8 @@ package com.example.rideboard
 
 import android.content.Context
 import java.io.File
+import java.net.URLDecoder
+import java.net.URLEncoder
 import java.util.Locale
 
 /**
@@ -36,8 +38,8 @@ object AppSettings {
     var verticalSpeedUnit = VerticalSpeedUnit.METERS_PER_SECOND
 
     // --- Identité
-    var userName = ""                                           // prénom ou pseudo (utilisé plus tard)
-    var serialNumber = DEFAULT_SERIAL_NUMBER                    // numéro de série du Garmin Edge 1030 Plus : 5 chiffres + "L"
+    var userName = "X"                                           // prénom ou pseudo (utilisé plus tard)
+    var serialNumber = DEFAULT_SERIAL_NUMBER                    // numéro de série du Garmin Edge 1030 Plus : un Long
 
     // --- Capteur de température
     @Volatile var envRescanSeconds = 30                         // pause entre deux lectures du thermomètre (s)
@@ -46,6 +48,7 @@ object AppSettings {
     @Volatile var tempWindSensibility = 0f                      // 0 = le vent n'influence pas la mesure
     @Volatile var tempTimeConstant = 60                         // constante de temps de la sonde, en secondes (entier > 0)
     @Volatile var isPositionSharingEnabled = false
+    @Volatile var selectedSharedUsers: Set<String> = emptySet()
 
     const val DEFAULT_SERIAL_NUMBER = 12345L
     const val MAX_SERIAL_NUMBER = 4_294_967_295L
@@ -100,6 +103,10 @@ object AppSettings {
             "tempWindSensibility" -> floatValue?.let { tempWindSensibility = it.coerceIn(0f, 100f) }
             "tempTimeConstant" -> intValue?.let { tempTimeConstant = it.coerceIn(1, 3600) }
             "isPositionSharingEnabled" -> intValue?.let {isPositionSharingEnabled = (it == 1)}
+            "selectedSharedUsers" -> selectedSharedUsers = text.split(',')
+                .filter { it.isNotEmpty() }
+                .map { URLDecoder.decode(it, "UTF-8") }
+                .toSet()
         }
     }
 
@@ -129,6 +136,7 @@ object AppSettings {
             appendLine("tempWindSensibility=${String.format(Locale.US, "%.1f", tempWindSensibility)}")
             appendLine("tempTimeConstant=$tempTimeConstant")
             appendLine("isPositionSharingEnabled=${if (isPositionSharingEnabled) 1 else 0}")
+            appendLine("selectedSharedUsers=" + selectedSharedUsers.joinToString(",") { URLEncoder.encode(it, "UTF-8") })
 
         }
         file.writeText(content)
