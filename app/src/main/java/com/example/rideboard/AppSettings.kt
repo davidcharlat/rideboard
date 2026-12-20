@@ -49,6 +49,8 @@ object AppSettings {
     @Volatile var tempTimeConstant = 60                         // constante de temps de la sonde, en secondes (entier > 0)
     @Volatile var isPositionSharingEnabled = false
     @Volatile var selectedSharedUsers: Set<String> = emptySet()
+    @Volatile var sharedDotRadius = 6f        // rayon du point des utilisateurs partagés (dp)
+    @Volatile var sharedTextSize = 12f        // taille du nom affiché à côté (dp)
 
     const val DEFAULT_SERIAL_NUMBER = 12345L
     const val MAX_SERIAL_NUMBER = 4_294_967_295L
@@ -107,6 +109,8 @@ object AppSettings {
                 .filter { it.isNotEmpty() }
                 .map { URLDecoder.decode(it, "UTF-8") }
                 .toSet()
+            "sharedDotRadius" -> floatValue?.let { sharedDotRadius = it.coerceIn(2f, 40f) }
+            "sharedTextSize" -> floatValue?.let { sharedTextSize = it.coerceIn(6f, 40f) }
         }
     }
 
@@ -137,6 +141,8 @@ object AppSettings {
             appendLine("tempTimeConstant=$tempTimeConstant")
             appendLine("isPositionSharingEnabled=${if (isPositionSharingEnabled) 1 else 0}")
             appendLine("selectedSharedUsers=" + selectedSharedUsers.joinToString(",") { URLEncoder.encode(it, "UTF-8") })
+            appendLine("sharedDotRadius=${String.format(Locale.US, "%.1f", sharedDotRadius)}")
+            appendLine("sharedTextSize=${String.format(Locale.US, "%.1f", sharedTextSize)}")
 
         }
         file.writeText(content)

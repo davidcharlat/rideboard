@@ -3,8 +3,10 @@ package com.example.rideboard.ui
 import android.Manifest
 import android.R.attr.maxWidth
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.util.Log
 import android.view.MotionEvent
 import android.view.View
 import android.widget.Toast
@@ -47,10 +49,13 @@ import androidx.core.content.FileProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.rideboard.RideViewModel
 import com.example.rideboard.config.AppConfig
+import com.example.rideboard.server.RideBoardServer
 import com.example.rideboard.service.LocationService
 import com.example.rideboard.utils.FitExporter
 import com.example.rideboard.utils.ScreenValues
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
@@ -82,6 +87,8 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Dp
 import com.example.rideboard.AppSettings
 import com.example.rideboard.VerticalSpeedUnit
+import com.example.rideboard.buffer.GpsBuffer
+import com.example.rideboard.server.getUserId
 import com.example.rideboard.ui.views.EnvironmentView
 import com.example.rideboard.ui.views.HeartRateView
 import com.example.rideboard.ui.views.PowerView
@@ -225,19 +232,30 @@ fun RideScreen(
                 if (sourceFile.exists()) {
                     sourceFile.copyTo(backupFile, overwrite = true)
                 }
-                // L'utilisateur confirme manuellement, ou upload déjà détecté automatiquement
-               // (context as? Activity)?.finish()
                 (File(context.filesDir, "gps_debug.txt")).writeText("")
-                // On ne supprime plus le ride.tsv ici pour permettre la reprise au prochain démarrage
                 (File(context.filesDir, "ride.tsv")).writeText("")
-                //(File(context.filesDir, "ride.fit")).delete() (deleted juste avant la création du nouveau ride.fit, dans FitExporter)
                 (File(context.filesDir, "ride.gpx")).delete()
                 (File(context.filesDir, "ride.tcx")).delete()
+                GpsBuffer.clear()
                 rideViewModel.clearTrack()
                 context.stopService(Intent(context, LocationService::class.java))
                 AppConfig.sensorManager?.release()
                 AppConfig.sensorManager = null
-                (context as? Activity)?.finish()
+
+// On arrête le service d'abord, pour qu'il n'envoie plus de position, puis on supprime celle du serveur
+                val userId = getUserId(context)
+                val activity = context as? Activity
+                scope.launch {
+                    try {
+                        withTimeoutOrNull(3_000L) { RideBoardServer.deletePosition(userId) }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Log.e("RideBoard", "Erreur suppression position", e)
+                    } finally {
+                        activity?.finish()
+                    }
+                }
             }
         )
         return

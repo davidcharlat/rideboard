@@ -7,11 +7,12 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 
-private const val SERVER_URL = "http://77.134.170.198:8000"
-
+private const val SERVER_URL = "http://77.134.xxx.xxx:8000" //ici l'adresse du serveur
+const val DEFAULT_SHARED_COLOR = 0xFF8C00
 
 // Position reçue depuis le serveur
 data class SharedPosition(
+    val publicId: String,
     val serialNb: Long,
     val name: String,
     val latitude: Double,
@@ -19,14 +20,39 @@ data class SharedPosition(
     val timestamp: Long
 )
 
-fun SharedPosition.userKey(): String = "$serialNb|$name"
+/** Un utilisateur partagé, avec sa personnalisation. [id] (renvoyé par le serveur) l'identifie. */
+data class SharedUserEntry(
+    val id: String,
+    val serial: String,
+    val name: String,
+    val colorRgb: Int = DEFAULT_SHARED_COLOR,
+    val nickname: String = ""
+) {
+    val key: String get() = id
+    val label: String get() = nickname.ifBlank { name }       // ce qu'affiche la carte
+    val argb: Int get() = 0xFF000000.toInt() or colorRgb
 
-/** Retourne (numéro de série, nom) à partir d'une clé. */
-fun parseUserKey(key: String): Pair<String, String> {
-    val parts = key.split("|", limit = 2)
-    return parts[0] to parts.getOrElse(1) { "" }
+    /** Format stocké : id|série|nom|couleur|surnom */
+    fun encode(): String = "$id|$serial|$name|${"%06X".format(colorRgb)}|$nickname"
+
+    companion object {
+        /** Retourne null pour une entrée de l'ancien format (série|nom|...) : elle est ignorée. */
+        fun parse(s: String): SharedUserEntry? {
+            val p = s.split("|", limit = 5)
+            if (p.size < 5 || p[0].length != 16) return null
+            return SharedUserEntry(
+                id = p[0],
+                serial = p[1],
+                name = p[2],
+                colorRgb = (p[3].toIntOrNull(16) ?: DEFAULT_SHARED_COLOR) and 0xFFFFFF,
+                nickname = p[4]
+            )
+        }
+    }
 }
 
+fun SharedPosition.toEntry() = SharedUserEntry(publicId, serialNb.toString(), name.replace('|', '¦'))
+fun SharedPosition.userKey(): String = publicId
 object RideBoardServer {
 
     // --------------------------------------------------
@@ -117,6 +143,7 @@ object RideBoardServer {
                     val json = tableau.getJSONObject(index)
 
                     SharedPosition(
+                        publicId = json.getString("publicId"),
                         serialNb = json.getLong("serialNb"),
                         name = json.getString("name"),
                         latitude = json.getDouble("latitude"),

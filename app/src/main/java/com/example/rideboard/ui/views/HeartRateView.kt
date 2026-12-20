@@ -92,7 +92,7 @@ fun HeartRateView(
                     Row()
                     {
                     Text(
-                        text = "  rythme cardiaque:${screenValues.heartRate ?: "--"} bpm $batText",
+                        text = "  rythme cardiaque:${screenValues.heartRate?.toInt() ?: "--"} bpm $batText",
                         color = Color.Gray,
                         fontSize = labelFont,
                         maxLines = 1,

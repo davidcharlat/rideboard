@@ -3,6 +3,7 @@ package com.example.rideboard.server
 import android.content.Context
 import java.security.SecureRandom
 import androidx.core.content.edit
+import com.example.rideboard.config.AppConfig
 
 fun getUserId(context: Context): Long {
 
@@ -28,6 +29,5 @@ fun getUserId(context: Context): Long {
     preferences.edit {
         putLong(key, newId)
     }
-
     return newId
 }

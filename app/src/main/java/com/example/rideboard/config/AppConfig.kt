@@ -1,14 +1,17 @@
 package com.example.rideboard.config
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import com.example.rideboard.altitude.AltitudeManager
 import com.example.rideboard.altitude.AltitudeProvider
 import com.example.rideboard.altitude.database.AltitudeRepository
 import com.example.rideboard.altitude.providers.IgnProvider
 import com.example.rideboard.altitude.providers.LidarHdProvider
 import com.example.rideboard.altitude.providers.SrtmProvider
+import com.example.rideboard.server.getUserId
 import kotlinx.coroutines.flow.MutableSharedFlow
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
@@ -33,7 +36,6 @@ object AppConfig {
             .build()
     }
     val gpsUpdatesFlow = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
-
 
     //debug:
     //var activeAltitudeSrtmRequests: Int = 0

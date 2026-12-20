@@ -22,6 +22,7 @@ import com.example.rideboard.brouter.SegmentDownloader
 import com.example.rideboard.config.AppConfig
 import com.example.rideboard.server.RideBoardServer
 import com.example.rideboard.server.SharedPosition
+import com.example.rideboard.server.SharedUserEntry
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -355,22 +356,31 @@ class RideViewModel(application: Application) : AndroidViewModel(application) {
 
     private var positionsPollingJob: Job? = null
 
-    private val _selectedSharedKeys = MutableStateFlow(AppSettings.selectedSharedUsers)
-    val selectedSharedKeys: StateFlow<Set<String>> = _selectedSharedKeys
+    private val _selectedShared = MutableStateFlow(
+        AppSettings.selectedSharedUsers.mapNotNull { SharedUserEntry.parse(it) }.associateBy { it.key }
+    )
+    val selectedShared: StateFlow<Map<String, SharedUserEntry>> = _selectedShared
 
-    private fun updateSelectedShared(newSet: Set<String>) {
-        _selectedSharedKeys.value = newSet
-        AppSettings.selectedSharedUsers = newSet
+    private fun updateSelectedShared(newMap: Map<String, SharedUserEntry>) {
+        _selectedShared.value = newMap
+        AppSettings.selectedSharedUsers = newMap.values.map { it.encode() }.toSet()
         AppSettings.save(getApplication())
     }
 
-    fun setSharedUserSelected(key: String, selected: Boolean) =
-        updateSelectedShared(if (selected) _selectedSharedKeys.value + key else _selectedSharedKeys.value - key)
+    fun setSharedUserSelected(user: SharedUserEntry, selected: Boolean) =
+        updateSelectedShared(
+            if (selected) _selectedShared.value + (user.key to (_selectedShared.value[user.key] ?: user))
+            else _selectedShared.value - user.key
+        )
 
-    fun selectAllShared(keys: Collection<String>) =
-        updateSelectedShared(_selectedSharedKeys.value + keys)
+    /** Enregistre la couleur et le surnom d'un utilisateur (et le coche). */
+    fun saveSharedUser(user: SharedUserEntry) =
+        updateSelectedShared(_selectedShared.value + (user.key to user))
 
-    fun deselectAllShared() = updateSelectedShared(emptySet())
+    fun selectAllShared(users: Collection<SharedUserEntry>) =
+        updateSelectedShared(users.associateBy { it.key } + _selectedShared.value)   // les entrées déjà personnalisées l'emportent
+
+    fun deselectAllShared() = updateSelectedShared(emptyMap())
 
     fun startPositionsPolling() {
         // Évite de lancer plusieurs boucles simultanément

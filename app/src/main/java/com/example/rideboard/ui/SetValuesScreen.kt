@@ -7,21 +7,25 @@ import android.graphics.Paint
 import android.graphics.Point
 import android.text.format.Formatter
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -1023,42 +1027,93 @@ private fun SerialNumberPage(onBack: () -> Unit) {
 private fun SharePositionPage(onBack: () -> Unit) {
     val context = LocalContext.current
     var enabled by remember { mutableStateOf(AppSettings.isPositionSharingEnabled) }
+    var radius by remember { mutableStateOf(AppSettings.sharedDotRadius) }
+    var textSize by remember { mutableStateOf(AppSettings.sharedTextSize) }
 
     Column(
         modifier = Modifier.fillMaxSize().padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Text("Partage de la position", style = MaterialTheme.typography.titleMedium)
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+        Column(
+            modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Column(Modifier.weight(1f)) {
-                Text("Partager ma position")
-                Text(
-                    if (enabled) "Activé : ta position peut être partagée."
-                    else "Désactivé : aucune position n'est partagée.",
-                    style = MaterialTheme.typography.bodySmall
+            Text("Partage de la position", style = MaterialTheme.typography.titleMedium)
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Partager ma position")
+                    Text(
+                        if (enabled) "Activé : ta position peut être partagée."
+                        else "Désactivé : aucune position n'est partagée.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+                Switch(
+                    checked = enabled,
+                    onCheckedChange = {
+                        enabled = it
+                        AppSettings.isPositionSharingEnabled = it
+                        AppSettings.save(context)
+                    }
                 )
             }
-            Switch(
-                checked = enabled,
-                onCheckedChange = {
-                    enabled = it
-                    AppSettings.isPositionSharingEnabled = it
+
+            Text(
+                "Ce réglage devient actif immédiatement, sans que l'application ait besoin d'être relancée.",
+                style = MaterialTheme.typography.bodySmall
+            )
+
+            HorizontalDivider()
+
+            Text("Affichage des autres utilisateurs", style = MaterialTheme.typography.titleMedium)
+
+            // Aperçu
+            Row(
+                modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    Modifier
+                        .size((radius * 2).dp)
+                        .background(Color(0xFFFF8C00), CircleShape)
+                )
+                Text(
+                    "  Nom",
+                    fontSize = with(LocalDensity.current) { textSize.dp.toSp() }
+                )
+            }
+
+            Text("Rayon du point : ${"%.1f".format(radius)}")
+            Slider(
+                value = radius,
+                onValueChange = { radius = Math.round(it * 2f) / 2f },
+                onValueChangeFinished = {
+                    AppSettings.sharedDotRadius = radius
                     AppSettings.save(context)
-                }
+                },
+                valueRange = 2f..30f,
+                steps = 55                                        // pas de 0,5
+            )
+
+            Text("Taille du nom : ${"%.0f".format(textSize)}")
+            Slider(
+                value = textSize,
+                onValueChange = { textSize = Math.round(it).toFloat() },
+                onValueChangeFinished = {
+                    AppSettings.sharedTextSize = textSize
+                    AppSettings.save(context)
+                },
+                valueRange = 6f..30f,
+                steps = 23                                        // pas de 1
             )
         }
 
-        Text(
-            "Ce réglage devient actif immédiatement, sans que l'application ait besoin d'être relancée.",
-            style = MaterialTheme.typography.bodySmall
-        )
-
-        Spacer(Modifier.weight(1f))
         OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text("Retour") }
     }
 }

@@ -26,6 +26,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -49,25 +50,30 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.withRotation
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Point
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import com.example.rideboard.AppSettings
 import com.example.rideboard.R
 import com.example.rideboard.RideViewModel
 import com.example.rideboard.config.AppConfig
 import com.example.rideboard.server.SharedPosition
+import com.example.rideboard.server.SharedUserEntry
+import com.example.rideboard.server.toEntry
+import com.example.rideboard.server.userKey
+import kotlinx.coroutines.delay
+import kotlin.time.Duration.Companion.milliseconds
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.Marker
 import org.osmdroid.views.overlay.Overlay
 import org.osmdroid.views.overlay.Polyline
-import androidx.core.graphics.withRotation
-import kotlinx.coroutines.delay
-import kotlin.time.Duration.Companion.milliseconds
-import com.example.rideboard.server.parseUserKey
-import com.example.rideboard.server.userKey
+
 
 private const val MIN_SPEED_FOR_ROTATION = 1.0     // m/s (environ 3,6 km/h)
 
@@ -102,7 +108,8 @@ fun MapScreen(
     }
     val headingUp = AppSettings.mapHeadingUp
     val sharedPositions by rideViewModel.sharedPositions.collectAsState()
-    val selectedKeys by rideViewModel.selectedSharedKeys.collectAsState()
+    val selected by rideViewModel.selectedShared.collectAsState()
+    var editedUser by remember { mutableStateOf<SharedUserEntry?>(null) }
     var showUsersDialog by remember { mutableStateOf(false) }
     val sharedOverlay = remember { SharedPositionsOverlay(context.resources.displayMetrics.density) }
 
@@ -118,8 +125,10 @@ fun MapScreen(
         }
     }
 
-    LaunchedEffect(sharedPositions, selectedKeys) {
-        sharedOverlay.positions = sharedPositions.filter { it.userKey() in selectedKeys }
+    LaunchedEffect(sharedPositions, selected) {
+        sharedOverlay.markers = sharedPositions.mapNotNull { p ->
+            selected[p.userKey()]?.let { SharedMarker(p, it.colorRgb, it.nickname.ifBlank { p.name }) }
+        }
         mapView.invalidate()
     }
 
@@ -303,7 +312,7 @@ fun MapScreen(
             IconButton(
                 onClick = { if (!isToggleBlocked) showUsersDialog = true },
                 modifier = Modifier.background(
-                    if (selectedKeys.isNotEmpty()) Color.Green.copy(alpha = 0.15f) else Color.Transparent,
+                    if (selected.isNotEmpty()) Color.Green.copy(alpha = 0.15f) else Color.Transparent,
                     CircleShape
                 )
             ) {
@@ -323,38 +332,61 @@ fun MapScreen(
         }
 
         if (showUsersDialog) {
-            val online = sharedPositions.map { it.userKey() }.toSet()
-            // utilisateurs actuels + utilisateurs cochés qui ne partagent plus
-            val allKeys = (online + selectedKeys)
-                .sortedBy { parseUserKey(it).second.lowercase() }
+            val onlineEntries = sharedPositions.map { it.toEntry() }
+            val onlineKeys = onlineEntries.map { it.key }.toSet()
+            // utilisateurs en ligne (valeurs par défaut) + utilisateurs cochés (personnalisés, même hors ligne)
+            val allUsers = (
+                    onlineEntries.associateBy { it.key }.mapValues { (k, online) ->
+                        selected[k]?.copy(serial = online.serial, name = online.name) ?: online
+                    } + selected.filterKeys { it !in onlineKeys }
+                    ).values.sortedBy { it.label.lowercase() }
 
             AlertDialog(
                 onDismissRequest = { showUsersDialog = false },
                 title = { Text("Positions partagées") },
                 text = {
-                    if (allKeys.isEmpty()) {
+                    if (allUsers.isEmpty()) {
                         Text("Personne ne partage sa position pour le moment.")
                     } else {
                         LazyColumn {
-                            items(allKeys, key = { it }) { k ->
-                                val (serial, name) = parseUserKey(k)
-                                val checked = k in selectedKeys
+                            items(allUsers, key = { it.key }) { user ->
+                                val checked = user.key in selected
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clickable { rideViewModel.setSharedUserSelected(k, !checked) },
+                                        .clickable { rideViewModel.setSharedUserSelected(user, !checked) },
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Checkbox(
                                         checked = checked,
-                                        onCheckedChange = { rideViewModel.setSharedUserSelected(k, it) }
+                                        onCheckedChange = { rideViewModel.setSharedUserSelected(user, it) }
                                     )
-                                    Column {
-                                        Text(name.ifEmpty { "(sans nom)" })
+                                    Box(
+                                        Modifier
+                                            .size(14.dp)
+                                            .background(Color(user.argb), CircleShape)
+                                    )
+                                    Column(
+                                        Modifier
+                                            .weight(1f)
+                                            .padding(start = 8.dp)
+                                    ) {
+                                        Text(user.label.ifEmpty { "(sans nom)" })
                                         Text(
-                                            "n° $serial" + if (k in online) "" else " · ne partage plus",
+                                            "n° ${user.serial}" +
+                                                    (if (user.label != user.name) " · ${user.name}" else "") +
+                                                    (if (user.key in onlineKeys) "" else " · ne partage plus"),
                                             style = MaterialTheme.typography.bodySmall
                                         )
+
+                                        /* // pour ajouter le debut de l'userId :
+                                           // voir aussi userStyleDialog
+                                        Text("n° ${user.serial} · #${user.id.take(4)}" +(if (user.label != user.name) " · ${user.name}" else "") + (if (user.key in onlineKeys) "" else " · ne partage plus"),
+                                            style = MaterialTheme.typography.bodySmall)
+                                         */
+                                    }
+                                    IconButton(onClick = { editedUser = user }) {
+                                        Icon(Icons.Default.Add, contentDescription = "Personnaliser")
                                     }
                                 }
                             }
@@ -366,10 +398,18 @@ fun MapScreen(
                 },
                 dismissButton = {
                     Row {
-                        TextButton(onClick = { rideViewModel.selectAllShared(allKeys) }) { Text("Tout cocher") }
+                        TextButton(onClick = { rideViewModel.selectAllShared(allUsers) }) { Text("Tout cocher") }
                         TextButton(onClick = { rideViewModel.deselectAllShared() }) { Text("Tout décocher") }
                     }
                 }
+            )
+        }
+
+        editedUser?.let { user ->
+            UserStyleDialog(
+                user = user,
+                onSave = { rideViewModel.saveSharedUser(it); editedUser = null },
+                onDismiss = { editedUser = null }
             )
         }
     }
@@ -387,15 +427,15 @@ fun mathAngleToCompassBearing(angleRad: Double): Float {
     return ((bearing % 360.0 + 360.0) % 360.0).toFloat()
 }
 
-private class SharedPositionsOverlay(density: Float) : Overlay() {
+//boite de dialogue pour personnaliser l'affichage du partage des positions
+private class SharedMarker(val position: SharedPosition, val colorRgb: Int, val label: String)
 
-    var positions: List<SharedPosition> = emptyList()
+private class SharedPositionsOverlay(private val density: Float) : Overlay() {
 
-    private val radius = 5f * density
+    var markers: List<SharedMarker> = emptyList()
 
     private val fillPaint = Paint().apply {
         style = Paint.Style.FILL
-        color = android.graphics.Color.rgb(255, 140, 0)
         isAntiAlias = true
     }
     private val borderPaint = Paint().apply {
@@ -406,19 +446,16 @@ private class SharedPositionsOverlay(density: Float) : Overlay() {
     }
     private val textPaint = Paint().apply {
         color = android.graphics.Color.BLACK
-        textSize = 10f * density
         textAlign = Paint.Align.CENTER
         isAntiAlias = true
     }
     private val textOutline = Paint().apply {
         color = android.graphics.Color.WHITE
-        textSize = 10f * density
         textAlign = Paint.Align.CENTER
         style = Paint.Style.STROKE
         strokeWidth = 2f * density
         isAntiAlias = true
     }
-
     private val stalePaint = Paint().apply {
         style = Paint.Style.FILL
         color = android.graphics.Color.RED
@@ -428,9 +465,16 @@ private class SharedPositionsOverlay(density: Float) : Overlay() {
 
     override fun draw(canvas: Canvas, mapView: MapView, shadow: Boolean) {
         if (shadow) return
+        // lus à chaque dessin : un changement dans les réglages est pris en compte immédiatement
+        val radius = AppSettings.sharedDotRadius * density
+        val textSize = AppSettings.sharedTextSize * density
+        textPaint.textSize = textSize
+        textOutline.textSize = textSize
+
         val now = System.currentTimeMillis()
         val proj = mapView.projection
-        for (p in positions) {
+        for (m in markers) {
+            val p = m.position
             proj.toPixels(GeoPoint(p.latitude, p.longitude), point)
             val x = point.x.toFloat()
             val y = point.y.toFloat()
@@ -438,11 +482,93 @@ private class SharedPositionsOverlay(density: Float) : Overlay() {
             canvas.withRotation(-mapView.mapOrientation, x, y) {
                 // annule la rotation de la carte pour que le point et le nom restent droits
                 val stale = now - p.timestamp > 5 * 60_000L
+                fillPaint.color = 0xFF000000.toInt() or m.colorRgb
                 drawCircle(x, y, radius, if (stale) stalePaint else fillPaint)
                 drawCircle(x, y, radius, borderPaint)
-                drawText(p.name, x, y - radius - 4f, textOutline)
-                drawText(p.name, x, y - radius - 4f, textPaint)
+                drawText(m.label, x, y - radius - 4f, textOutline)
+                drawText(m.label, x, y - radius - 4f, textPaint)
             }
         }
     }
+}
+
+private val SHARED_COLOR_CHOICES = listOf(
+    //gris
+    0xFFFFFF, 0xC6C6C6, 0xAAAAAA, 0x808080, 0x565656, 0x2A2A2A, 0x000000,
+    //rouges orangés
+    0xFFD0C0, 0xFFA080, 0xFF7040, 0xFF4000, 0xC03000, 0x802000, 0x401000,
+    //jaunes orangés
+    0xFFF0C0, 0xFFE080, 0xFFD040, 0xFFC000, 0xC09000, 0x806000, 0x403000,
+    //vert-jaune
+    0xF0FFC0, 0xE0FF80, 0xD0FF40, 0xC0FF00, 0x90C000, 0x608000, 0x304000,
+    //vert
+    0xD0FFC0, 0xA0FF80, 0x70FF40, 0x40FF00, 0x30C000, 0x208000, 0x104000,
+    //turquoise
+    0xC0FFF0, 0x80FFE0, 0x40FFD0, 0x00FFC0, 0x00C090, 0x008060, 0x004030,
+    //bleu
+    0xC0F0FF, 0x80E0FF, 0x40D0FF, 0x00C0FF, 0x0090C0, 0x006080, 0x003040,
+    //marine
+    0xC0D0FF, 0x80A0FF, 0x4070FF, 0x0040FF, 0x0030C0, 0x002080, 0x001040,
+    //violet
+    0xD0C0FF, 0xA080FF, 0x7040FF, 0x4000FF, 0x3000C0, 0x200080, 0x100040,
+    //mauve
+    0xF0C0FF, 0xE080FF, 0xD040FF, 0xC000FF, 0x9000C0, 0x600080, 0x300040,
+    //rose
+    0xFFC0F0, 0xFF80E0, 0xFF40D0, 0xFF00C0, 0xC00090, 0x800060, 0x400030,
+)
+
+@Composable
+private fun UserStyleDialog(
+    user: SharedUserEntry,
+    onSave: (SharedUserEntry) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var color by remember(user) { mutableStateOf(user.colorRgb) }
+    var nickname by remember(user) { mutableStateOf(user.label) }     // le nom par défaut
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("${user.name.ifEmpty { "(sans nom)" }} · n° ${user.serial}") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(
+                    value = nickname,
+                    onValueChange = {
+                        nickname = it.filter { c -> c != '|' && c != '\n' && c != '\r' }
+                            .take(AppSettings.MAX_USER_NAME_LENGTH)
+                    },
+                    label = { Text("Surnom") },
+                    singleLine = true
+                )
+                Text("Couleur du point")
+                SHARED_COLOR_CHOICES.chunked(7).forEach { rowColors ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        rowColors.forEach { c ->
+                            val isChosen = c == color
+                            Box(
+                                Modifier
+                                    .size(25.dp)
+                                    .background(Color(0xFF000000.toInt() or c), CircleShape)
+                                    .border(
+                                        if (isChosen) 3.dp else 1.dp,
+                                        if (isChosen) MaterialTheme.colorScheme.onSurface
+                                        else MaterialTheme.colorScheme.outline,
+                                        CircleShape
+                                    )
+                                    .clickable { color = c }
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                onSave(user.copy(colorRgb = color, nickname = nickname.trim()))
+            }) { Text("Enregistrer") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Annuler") }
+        }
+    )
 }
