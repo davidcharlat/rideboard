@@ -48,9 +48,13 @@ object AppSettings {
     @Volatile var tempWindSensibility = 0f                      // 0 = le vent n'influence pas la mesure
     @Volatile var tempTimeConstant = 60                         // constante de temps de la sonde, en secondes (entier > 0)
     @Volatile var isPositionSharingEnabled = false
+    @Volatile var positionSendIntervalSeconds = 10          // intervalle d'envoi de la position partagée (s)
     @Volatile var selectedSharedUsers: Set<String> = emptySet()
     @Volatile var sharedDotRadius = 6f        // rayon du point des utilisateurs partagés (dp)
     @Volatile var sharedTextSize = 12f        // taille du nom affiché à côté (dp)
+    @Volatile var gpsUncertaintyFactor1 = 1f
+    @Volatile var gpsUncertaintyFactor2 = 1f
+    @Volatile var gpsUncertaintyDistance = 1f   // seuil en mètres
 
     const val DEFAULT_SERIAL_NUMBER = 12345L
     const val MAX_SERIAL_NUMBER = 4_294_967_295L
@@ -111,6 +115,10 @@ object AppSettings {
                 .toSet()
             "sharedDotRadius" -> floatValue?.let { sharedDotRadius = it.coerceIn(2f, 40f) }
             "sharedTextSize" -> floatValue?.let { sharedTextSize = it.coerceIn(6f, 40f) }
+            "positionSendIntervalSeconds" -> intValue?.let { positionSendIntervalSeconds = it.coerceIn(5, 60) }
+            "gpsUncertaintyFactor1" -> floatValue?.takeIf { it.isFinite() && it > 0f }?.let { gpsUncertaintyFactor1 = it }
+            "gpsUncertaintyFactor2" -> floatValue?.takeIf { it.isFinite() && it > 0f }?.let { gpsUncertaintyFactor2 = it }
+            "gpsUncertaintyDistance" -> floatValue?.takeIf { it.isFinite() && it > 0f }?.let { gpsUncertaintyDistance = it }
         }
     }
 
@@ -143,7 +151,10 @@ object AppSettings {
             appendLine("selectedSharedUsers=" + selectedSharedUsers.joinToString(",") { URLEncoder.encode(it, "UTF-8") })
             appendLine("sharedDotRadius=${String.format(Locale.US, "%.1f", sharedDotRadius)}")
             appendLine("sharedTextSize=${String.format(Locale.US, "%.1f", sharedTextSize)}")
-
+            appendLine("positionSendIntervalSeconds=$positionSendIntervalSeconds")
+            appendLine("gpsUncertaintyFactor1=${String.format(Locale.US, "%.3f", gpsUncertaintyFactor1)}")
+            appendLine("gpsUncertaintyFactor2=${String.format(Locale.US, "%.3f", gpsUncertaintyFactor2)}")
+            appendLine("gpsUncertaintyDistance=${String.format(Locale.US, "%.3f", gpsUncertaintyDistance)}")
         }
         file.writeText(content)
     }

@@ -69,6 +69,7 @@ private enum class SettingsPage(val parent: SettingsPage?) {
     USER_NAME(SETTINGS),
     SERIAL_NUMBER(SETTINGS),
     SENSORS(SETTINGS),
+    GPS_UNCERTAINTY(SETTINGS),
 
     // 3 - Gestion des fichiers
     FILES(MENU),
@@ -147,7 +148,8 @@ fun SetValuesScreen(
                     MenuEntry("Définir les zones (W & bpm)") { page = SettingsPage.ZONES },
                     MenuEntry("Nom d'utilisateur") { page = SettingsPage.USER_NAME },
                     MenuEntry("Numéro de série") { page = SettingsPage.SERIAL_NUMBER },
-                    MenuEntry("Réglage du capteur de température") { page = SettingsPage.SENSORS }
+                    MenuEntry("Réglage du capteur de température") { page = SettingsPage.SENSORS },
+                    MenuEntry("Réglage de l'incertitude GPS") { page = SettingsPage.GPS_UNCERTAINTY }
                 ),
                 onBack = goBack
             )
@@ -155,6 +157,7 @@ fun SetValuesScreen(
             SettingsPage.USER_NAME -> UserNamePage(onBack = goBack)
             SettingsPage.SERIAL_NUMBER -> SerialNumberPage(onBack = goBack)
             SettingsPage.SENSORS -> SensorsPage(onBack = goBack)
+            SettingsPage.GPS_UNCERTAINTY -> GpsUncertaintyPage(onBack = goBack)
 
             // 3 - Gestion des fichiers
             SettingsPage.FILES -> MenuPage(
@@ -825,6 +828,56 @@ private fun SensorsPage(onBack: () -> Unit) {
     }
 }
 
+@Composable
+private fun GpsUncertaintyPage(onBack: () -> Unit) {
+    val context = LocalContext.current
+    var factor1 by remember { mutableFloatStateOf(AppSettings.gpsUncertaintyFactor1.coerceIn(0.1f, 10f)) }
+    var factor2 by remember { mutableFloatStateOf(AppSettings.gpsUncertaintyFactor2.coerceIn(0.1f, 10f)) }
+    var distance by remember { mutableFloatStateOf(AppSettings.gpsUncertaintyDistance.coerceIn(0.1f, 100f)) }
+
+    Column(
+        modifier = Modifier.fillMaxSize().padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Column(
+            modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text("Incertitude GPS", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "Plus les deux premiers facteurs sont élevés, plus l'algorithme considère les données brutes du GPS comme imprécises. " +
+                        "La distance définit le seuil d'incertitude en mètres au-delà duquel le deuxième facteur agit.",
+                style = MaterialTheme.typography.bodyMedium
+            )
+
+            Text("Facteur global : %.1f".format(Locale.FRANCE, factor1))
+            Slider(
+                value = factor1,
+                onValueChange = { factor1 = (Math.round(it * 10f) / 10f).coerceAtLeast(0.1f) },
+                onValueChangeFinished = { AppSettings.gpsUncertaintyFactor1 = factor1; AppSettings.save(context) },
+                valueRange = 0.1f..10f
+            )
+
+            Text("Facteur au-delà du seuil : %.1f".format(Locale.FRANCE, factor2))
+            Slider(
+                value = factor2,
+                onValueChange = { factor2 = (Math.round(it * 10f) / 10f).coerceAtLeast(0.1f) },
+                onValueChangeFinished = { AppSettings.gpsUncertaintyFactor2 = factor2; AppSettings.save(context) },
+                valueRange = 0.1f..10f
+            )
+
+            Text("Seuil : %.1f m".format(Locale.FRANCE, distance))
+            Slider(
+                value = distance,
+                onValueChange = { distance = (Math.round(it * 10f) / 10f).coerceAtLeast(0.1f) },
+                onValueChangeFinished = { AppSettings.gpsUncertaintyDistance = distance; AppSettings.save(context) },
+                valueRange = 0.1f..100f
+            )
+        }
+        OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text("Retour") }
+    }
+}
+
 //pour l'orientation de la map
 @Composable
 private fun MapSettingsPage(onBack: () -> Unit) {
@@ -1027,6 +1080,9 @@ private fun SerialNumberPage(onBack: () -> Unit) {
 private fun SharePositionPage(onBack: () -> Unit) {
     val context = LocalContext.current
     var enabled by remember { mutableStateOf(AppSettings.isPositionSharingEnabled) }
+    var sendIntervalSeconds by remember {
+        mutableFloatStateOf(AppSettings.positionSendIntervalSeconds.coerceIn(5, 60).toFloat())
+    }
     var radius by remember { mutableStateOf(AppSettings.sharedDotRadius) }
     var textSize by remember { mutableStateOf(AppSettings.sharedTextSize) }
 
@@ -1065,6 +1121,22 @@ private fun SharePositionPage(onBack: () -> Unit) {
 
             Text(
                 "Ce réglage devient actif immédiatement, sans que l'application ait besoin d'être relancée.",
+                style = MaterialTheme.typography.bodySmall
+            )
+
+            Text("Envoyer ma position toutes les ${sendIntervalSeconds.roundToInt()} s")
+            Slider(
+                value = sendIntervalSeconds,
+                onValueChange = { sendIntervalSeconds = it.roundToInt().toFloat() },
+                onValueChangeFinished = {
+                    AppSettings.positionSendIntervalSeconds = sendIntervalSeconds.roundToInt().coerceIn(5, 60)
+                    AppSettings.save(context)
+                },
+                valueRange = 5f..60f,
+                steps = 54
+            )
+            Text(
+                "Fréquence d'envoi de ta position partagée (de 5 à 60 secondes).",
                 style = MaterialTheme.typography.bodySmall
             )
 

@@ -140,52 +140,7 @@ fun RideScreen(
     var setPointsScreen by remember { mutableStateOf(false) }
     // Si l'enregistrement tourne déjà (activité recréée), on reste sur l'écran de sortie
     var activityStarted by rememberSaveable { mutableStateOf(AppConfig.isRecording) }
-/*
-    val rideFile = remember { File(context.filesDir, "ride.tsv") }
-    var showStartupDialog by remember {
-        mutableStateOf(rideFile.exists() && rideFile.length() > 0)
-    }
 
-    if (showStartupDialog) {
-        Box(
-            modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.9f)),
-            contentAlignment = Alignment.Center
-        ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.padding(24.dp).background(Color.DarkGray).padding(24.dp)
-            ) {
-                Text(
-                    "Une sortie précédente a été trouvée.",
-                    color = Color.White,
-                    textAlign = TextAlign.Center
-                )
-                Spacer(Modifier.height(24.dp))
-                Button(
-                    onClick = { showStartupDialog = false },
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color.Green)
-                ) {
-                    Text("Continuer la sortie", color = Color.Black)
-                }
-                Spacer(Modifier.height(12.dp))
-                Button(
-                    onClick = {
-                        rideFile.writeText("")
-                        (File(context.filesDir, "gps_debug.txt")).writeText("")
-                        rideViewModel.clearTrack()
-                        showStartupDialog = false
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color.Red)
-                ) {
-                    Text("Nouvelle sortie", color = Color.White)
-                }
-            }
-        }
-        return
-    }
-*/
     if (isExporting) {
         Box(
             modifier = Modifier.fillMaxSize().background(Color.Black),
@@ -331,7 +286,6 @@ fun RideScreen(
                 },
                 onToggleBlocked = {
                     isToggleBlocked = !isToggleBlocked
-                   // AppConfig.isToggleBlocked = !AppConfig.isToggleBlocked
                 },
                 onTogglePoints = {
                     if (!isToggleBlocked) setPointsScreen = true
@@ -350,7 +304,8 @@ fun RideScreen(
                 }
             )
         }
-    ) { padding ->
+    )
+    { padding ->
 
         RideContent(
             routeRemaining = routeRemaining,
@@ -405,8 +360,9 @@ fun RideContent(
     val screenHeightDp = with(density) {
         LocalWindowInfo.current.containerSize.height.toDp().value
     }
-    val primaryFont = (screenHeightDp / 25).sp
-    val secondaryFont = (screenHeightDp / 40).sp
+    val metricCardHeightDp = (screenHeightDp - 40)/17.2f
+    val primaryFont = (metricCardHeightDp / 2).sp
+    val secondaryFont = (metricCardHeightDp / 3).sp
 
     Column(
         modifier = if (isRecording) {
@@ -726,13 +682,14 @@ fun MetricCard(
             // ---------------- PRIMARY ----------------
             BoxWithConstraints {
                 val widthPerValuePx = this.constraints.maxWidth.toFloat() / max(1, primaryValues.size)
+                val heightPx = this.constraints.maxHeight
 
                 val font = computeFontSize(
                     textMeasurer = textMeasurer,
                     values = primaryValues,
                     availableWidthPx = widthPerValuePx,
-                    maxFontSize = primaryFont,
-                    minFontSize = secondaryFont
+                    maxFontSize = ((6*heightPx)/10).sp,
+                    minFontSize = ((4*heightPx)/10).sp
                 )
 
                 Row(Modifier.fillMaxWidth()) {
@@ -753,12 +710,13 @@ fun MetricCard(
             // ---------------- SECONDARY ----------------
             BoxWithConstraints {
                 val widthPerValuePx = this.constraints.maxWidth.toFloat() / max(1, secondaryValues.size)
+                val heightPx = this.constraints.maxHeight
 
                 val font = computeFontSize(
                     textMeasurer = textMeasurer,
                     values = secondaryValues,
                     availableWidthPx = widthPerValuePx,
-                    maxFontSize = secondaryFont,
+                    maxFontSize = ((4*heightPx)/10).sp,
                     minFontSize = 6.sp
                 )
 

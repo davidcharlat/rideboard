@@ -50,7 +50,6 @@ class LocationService : Service() {
     private var userId: Long = 0L
     private val positionSendInProgress = AtomicBoolean(false)
     private var lastPositionSendElapsedMs: Long? = null
-    private val POSITION_SEND_INTERVAL_MS = 10_000L
 
     private fun sendCurrentPosition(sample: GpsSample) =
         sendPosition(
@@ -64,7 +63,8 @@ class LocationService : Service() {
 
         synchronized(this) {
             val last = lastPositionSendElapsedMs
-            if (last != null && now - last < POSITION_SEND_INTERVAL_MS) return
+            val sendIntervalMs = AppSettings.positionSendIntervalSeconds * 1_000L
+            if (last != null && now - last < sendIntervalMs) return
             if (!positionSendInProgress.compareAndSet(false, true)) return
             lastPositionSendElapsedMs = now
         }
@@ -129,7 +129,10 @@ class LocationService : Service() {
                         latitude = location.latitude,
                         longitude = location.longitude,
                         timestamp = location.time,
-                        accuracy = location.accuracy + max(0F, location.accuracy - 5F) + max(0F, location.accuracy - 10F),
+                        accuracy = AppSettings.gpsUncertaintyFactor1 * (
+                        location.accuracy +
+                                max(0F, location.accuracy - AppSettings.gpsUncertaintyDistance) * AppSettings.gpsUncertaintyFactor2
+                        ),
                         altitudeGps = location.altitude,
                         altitudeAccuracy = location.verticalAccuracyMeters,
                         speedGps = location.speed,
