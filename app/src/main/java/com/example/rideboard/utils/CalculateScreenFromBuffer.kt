@@ -130,7 +130,8 @@ fun calculateScreenValues(buffer: GpsBuffer,
         maxAltitude = point.gpsPointMaxAltitude,
 
         power = ((lastPoint.power)?:point.power)?:previousPoint.power,
-        smoothedPowerPercentRightLeft = (point.smoothedPowerPercentRightLeft)?:previousPoint.smoothedPowerPercentRightLeft,
+        smoothedPowerPercentRightLeft = if (point.totalPowerRight == 0.0 && point.totalPowerLeft == 0.0) null
+            else (100.0 * (point.totalPowerRight)/(point.totalPowerLeft + point.totalPowerRight)).toFloat(),
         maxPowerTorque = point.maxPowerTorque,
         //pedalSmoothnessRight = (lastPoint.pedalSmoothnessRight)?:point.pedalSmoothnessRight,
         //pedalSmoothnessLeft = (lastPoint.pedalSmoothnessLeft)?:point.pedalSmoothnessLeft,

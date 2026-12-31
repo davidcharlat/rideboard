@@ -50,6 +50,8 @@ class LocationService : Service() {
     private var userId: Long = 0L
     private val positionSendInProgress = AtomicBoolean(false)
     private var lastPositionSendElapsedMs: Long? = null
+    // Dernier mode demandé au GPS (true = enregistrement à 1 s)
+    private var recordingRequested = false
 
     private fun sendCurrentPosition(sample: GpsSample) =
         sendPosition(
@@ -131,8 +133,9 @@ class LocationService : Service() {
                         timestamp = location.time,
                         accuracy = AppSettings.gpsUncertaintyFactor1 * (
                         location.accuracy +
-                                max(0F, location.accuracy - AppSettings.gpsUncertaintyDistance) * AppSettings.gpsUncertaintyFactor2
-                        ),
+                                max(0F, location.accuracy - AppSettings.gpsUncertaintyDistance) * AppSettings.gpsUncertaintyFactor2 +
+                                max(0F, location.accuracy - 2 * AppSettings.gpsUncertaintyDistance) * AppSettings.gpsUncertaintyFactor2
+                    ),
                         altitudeGps = location.altitude,
                         altitudeAccuracy = location.verticalAccuracyMeters,
                         speedGps = location.speed,
@@ -229,10 +232,11 @@ class LocationService : Service() {
                 startHighFrequencyUpdates()
                 lightReader.start()
             }
-            else -> {                           // démarrage initial du service : mode économie
+            else -> {   // Intent sans action : (re)création de l'Activity ou redémarrage du service
                 try {
                     startForeground(1, createNotification())
-                    startLowPowerUpdates()
+                    // On redemande le mode en cours, sans jamais en changer
+                    if (recordingRequested) startHighFrequencyUpdates() else startLowPowerUpdates()
                 } catch (e: Exception) {
                     Log.e("LocationService", "Erreur au démarrage du service", e)
                 }
@@ -249,6 +253,7 @@ class LocationService : Service() {
 
     @RequiresPermission(allOf = [Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION])
     private fun requestUpdates(request: LocationRequest, recording: Boolean) {
+        recordingRequested = recording
         if (!::locationCallback.isInitialized) {
             Log.e("LocationService", "locationCallback non initialisé")
             return

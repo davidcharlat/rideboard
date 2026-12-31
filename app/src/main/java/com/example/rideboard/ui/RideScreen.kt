@@ -360,7 +360,7 @@ fun RideContent(
     val screenHeightDp = with(density) {
         LocalWindowInfo.current.containerSize.height.toDp().value
     }
-    val metricCardHeightDp = (screenHeightDp - 40)/17.2f
+    val metricCardHeightDp = ((screenHeightDp - 34)/11f) - 4f
     val primaryFont = (metricCardHeightDp / 2).sp
     val secondaryFont = (metricCardHeightDp / 3).sp
 
@@ -676,7 +676,7 @@ fun MetricCard(
                 .fillMaxSize()
                 .border(1.dp, Color.DarkGray)
                 .padding(0.dp),
-            verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically)
+            verticalArrangement = Arrangement.spacedBy(1.dp, Alignment.CenterVertically)
         ) {
 
             // ---------------- PRIMARY ----------------
@@ -688,8 +688,8 @@ fun MetricCard(
                     textMeasurer = textMeasurer,
                     values = primaryValues,
                     availableWidthPx = widthPerValuePx,
-                    maxFontSize = ((6*heightPx)/10).sp,
-                    minFontSize = ((4*heightPx)/10).sp
+                    maxFontSize = primaryFont, //((6*heightPx)/10).sp,
+                    minFontSize = secondaryFont, //((4*heightPx)/10).sp
                 )
 
                 Row(Modifier.fillMaxWidth()) {
@@ -716,7 +716,7 @@ fun MetricCard(
                     textMeasurer = textMeasurer,
                     values = secondaryValues,
                     availableWidthPx = widthPerValuePx,
-                    maxFontSize = ((4*heightPx)/10).sp,
+                    maxFontSize = secondaryFont,//((4*heightPx)/10).sp,
                     minFontSize = 6.sp
                 )
 

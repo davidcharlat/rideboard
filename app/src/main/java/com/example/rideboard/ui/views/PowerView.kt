@@ -915,11 +915,13 @@ private fun PowerViewScreen2(
                 .padding(horizontal = 8.dp, vertical = 4.dp),
             contentAlignment = Alignment.Center
         ) {
+
+            val buttonSize = 20.dp
+            val buttonSpace = 28.dp // 20 dp pour le bouton + marge éventuelle
             val availableWidthPx = with(LocalDensity.current) { maxWidth.toPx() }
             val availableHeightPx = with(LocalDensity.current) { maxHeight.toPx() }
             val textToPrint = screenValues.smoothedPowerPercentRightLeft?.let {
-                val gauche = it / 2.0
-                "%.1f %%  balance G/D %.1f %%".format(gauche, 100.0 - gauche)
+                "%.1f %%  balance G/D %.1f %%".format(it, 100.0 - it)
             } ?: " "
             val maxValueFont = with(LocalDensity.current) { (availableHeightPx * 0.65f).toSp() }
             val valueFont = computeFontSize(
@@ -932,12 +934,28 @@ private fun PowerViewScreen2(
 
             Text(
                 text = textToPrint,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(end = buttonSpace)
+                    .align(Alignment.Center),
                 color = Color.White,
                 fontSize = valueFont,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center
             )
+
+            Button(
+                onClick = { GpsBuffer.getLast()?.gpsPointStringToReset = "TotalPower" },
+                modifier = Modifier
+                    .size(buttonSize)
+                    .align(Alignment.CenterEnd),
+                contentPadding = PaddingValues(0.dp),
+                shape = CircleShape,
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFBF5700))
+            ) {
+                Text("0")
+            }
         }
 
         // Ligne 4: pedalSmoothness (Left / Right) - 2 cases

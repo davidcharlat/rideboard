@@ -154,7 +154,8 @@ data class AccuracyOfCoordinates(
         val previousDurationPowerZ3 = if (latestGpsPoint.gpsPointStringToReset == "DurationPowerZ3" || newGpsPoint.gpsPointStringToReset == "DurationPowerZ3") 0 else previousGpsPoint.durationPowerZ3
         val previousDurationPowerZ4 = if (latestGpsPoint.gpsPointStringToReset == "DurationPowerZ4" || newGpsPoint.gpsPointStringToReset == "DurationPowerZ4") 0 else previousGpsPoint.durationPowerZ4
         val previousDurationPowerZ5 = if (latestGpsPoint.gpsPointStringToReset == "DurationPowerZ5" || newGpsPoint.gpsPointStringToReset == "DurationPowerZ5") 0 else previousGpsPoint.durationPowerZ5
-        val previousSmoothedPowerPercentRightLeft = previousGpsPoint.smoothedPowerPercentRightLeft
+        val previousTotalPowerLeft = if (latestGpsPoint.gpsPointStringToReset == "BalancePower" || newGpsPoint.gpsPointStringToReset == "BalancePower") 0.0 else previousGpsPoint.totalPowerLeft
+        val previousTotalPowerRight = if (latestGpsPoint.gpsPointStringToReset == "BalancePower" || newGpsPoint.gpsPointStringToReset == "BalancePower") 0.0 else previousGpsPoint.totalPowerRight
         val previousMaxPowerTorque = if (latestGpsPoint.gpsPointStringToReset == "MaxPowerTorque" || newGpsPoint.gpsPointStringToReset == "MaxPowerTorque") null else previousGpsPoint.maxPowerTorque
         val previousMaxOutTemperature = if (latestGpsPoint.gpsPointStringToReset == "MaxOutTemperature" || newGpsPoint.gpsPointStringToReset == "MaxOutTemperature") null else previousGpsPoint.maxOutTemperature
         val previousMinOutTemperature = if (latestGpsPoint.gpsPointStringToReset == "MinOutTemperature" || newGpsPoint.gpsPointStringToReset == "MinOutTemperature") null else previousGpsPoint.minOutTemperature
@@ -387,6 +388,8 @@ data class AccuracyOfCoordinates(
             sample.screenPower1000 = previousScreenPower1000 * (999.0/1000.0).pow(deltaTimeInSecond)
             sample.totalPowerForAveragePower = previousTotalPowerForAveragePower
             sample.totalPower = previousTotalPower
+            sample.totalPowerLeft = previousTotalPowerLeft
+            sample.totalPowerRight = previousTotalPowerRight
             sample.durationForAveragePower = previousDurationForAveragePower
             sample.durationPowerZ2 = previousDurationPowerZ2
             sample.durationPowerZ3 = previousDurationPowerZ3
@@ -630,6 +633,8 @@ data class AccuracyOfCoordinates(
                 else previousScreenPower1000 * kept.pow(1.0/3.0) }
         sample.totalPowerForAveragePower = previousTotalPowerForAveragePower
             sample.totalPower = previousTotalPower
+            sample.totalPowerLeft = previousTotalPowerLeft
+            sample.totalPowerRight = previousTotalPowerRight
         sample.durationForAveragePower = previousDurationForAveragePower
         sample.durationPowerZ2 = previousDurationPowerZ2
         sample.durationPowerZ3 = previousDurationPowerZ3
@@ -742,6 +747,8 @@ if ((newGpsPoint.latitude == previousGpsPoint.latitude && previousGpsPoint.latit
         else previousScreenPower1000 * kept.pow(1.0/3.0) }
         sample.totalPowerForAveragePower = previousTotalPowerForAveragePower
         sample.totalPower = previousTotalPower
+    sample.totalPowerLeft = previousTotalPowerLeft
+    sample.totalPowerRight = previousTotalPowerRight
         sample.durationForAveragePower = previousDurationForAveragePower
         sample.durationPowerZ2 = previousDurationPowerZ2
         sample.durationPowerZ3 = previousDurationPowerZ3
@@ -955,6 +962,7 @@ val powerCadence = if (sample.power == 0
     0f
 else sample.powerCadence
 
+val actualPercentRightLeft= (((latestGpsPoint.powerPercentRightLeft)?:(newGpsPoint.powerPercentRightLeft))?:previousGpsPoint.powerPercentRightLeft)
         if (IS_RINGING && !previousIsMoving) {playSimpleBeep()}//sonnerie
 
     sample.gpsPointSpeed = newSpeed
@@ -1066,11 +1074,8 @@ else sample.powerCadence
         sample.durationPowerZ3 = if (actualPower != null && actualPower >= POWER_ZONE_3 && actualPower < POWER_ZONE_4) previousDurationPowerZ3 + durationTimeIntInSec else previousDurationPowerZ3
         sample.durationPowerZ4 = if (actualPower != null && actualPower >= POWER_ZONE_4 && actualPower < POWER_ZONE_5) previousDurationPowerZ4 + durationTimeIntInSec else previousDurationPowerZ4
         sample.durationPowerZ5 = if (actualPower != null && actualPower >= POWER_ZONE_5) previousDurationPowerZ5 + durationTimeIntInSec else previousDurationPowerZ5
-        sample.smoothedPowerPercentRightLeft = run { val actualValue = (((latestGpsPoint.powerPercentRightLeft)?:(newGpsPoint.powerPercentRightLeft))?:(previousGpsPoint.powerPercentRightLeft))?.toFloat()
-            val result = if (previousSmoothedPowerPercentRightLeft == null ||  actualValue== null) actualValue
-            else (previousSmoothedPowerPercentRightLeft * 0.96f + actualValue * 0.04f)
-            result
-        }
+        sample.totalPowerLeft = previousTotalPowerLeft +  (actualPercentRightLeft?:0) * (actualPower?:0).toDouble() / 200.0
+        sample.totalPowerRight = previousTotalPowerRight + (200-(actualPercentRightLeft?:200)) * (actualPower?:0).toDouble() / 200.0
 
         sample.maxOutTemperature = maxOrNull(previousMaxOutTemperature, previousGpsPoint.correctedOutTemperature)
         sample.maxPowerTorque = if(previousMaxPowerTorque == null && torque == null) null

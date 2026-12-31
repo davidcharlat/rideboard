@@ -60,28 +60,20 @@ class MainActivity : ComponentActivity() {
         //lecture-copie des profiles BRouter
         BRouterFiles.installProfiles(applicationContext)
 
-        // --- Base de données
-        val db = Room.databaseBuilder(
-            applicationContext,
-            AltitudeDatabase::class.java,
-            "altitude_db"
-        ).build()
-
-        val repository = AltitudeRepository(db.altitudeDao())
-        val providers = mapOf(
-            "SRTM" to SrtmProvider(repository),
-            "IGN" to IgnProvider(repository),
-            "L_MNT" to LidarHdProvider(repository, "MNT"),
-            "L_MNS" to LidarHdProvider(repository, "MNS")
-        )
-        val altitudeManager = AppConfig.altitudeManager ?: AltitudeManager(repository, providers).also {
-            AppConfig.altitudeManager = it
+        if (AppConfig.altitudeManager == null) {
+            // --- Base de données
+            val db = Room.databaseBuilder(applicationContext, AltitudeDatabase::class.java, "altitude_db").build()
+            val repository = AltitudeRepository(db.altitudeDao())
+            val providers = mapOf(
+                "SRTM" to SrtmProvider(repository),
+                "IGN" to IgnProvider(repository),
+                "L_MNT" to LidarHdProvider(repository, "MNT"),
+                "L_MNS" to LidarHdProvider(repository, "MNS")
+            )
+            AppConfig.repository = repository
+            AppConfig.providers = providers
+            AppConfig.altitudeManager = AltitudeManager(repository, providers)
         }
-
-        // Stocker dans AppConfig pour tout le projet
-        AppConfig.repository = repository
-        AppConfig.providers = providers
-        AppConfig.altitudeManager = altitudeManager
         AppConfig.sensorManager = AppConfig.sensorManager ?: CyclingSensorManager(applicationContext)
 
         // --- Vérification des permissions

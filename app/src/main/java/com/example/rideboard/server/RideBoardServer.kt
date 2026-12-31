@@ -7,7 +7,7 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 
-private const val SERVER_URL = "http://77.134.xxx.xxx:8000" //ici l'adresse du serveur
+private const val SERVER_URL = "http://77.134.170.198:8000"
 const val DEFAULT_SHARED_COLOR = 0xFF8C00
 
 // Position reçue depuis le serveur

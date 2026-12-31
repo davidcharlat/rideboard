@@ -86,7 +86,9 @@ data class GpsSample(
     var durationPowerZ4: Long = 0,
     var durationPowerZ5: Long = 0,
     var powerPercentRightLeft: Int? = null,
-    var smoothedPowerPercentRightLeft: Float? = null,
+    var totalPowerLeft: Double = 0.0,
+    var totalPowerRight:Double = 0.0,
+
     //var powerTorque: Double? = null,
     var maxPowerTorque: Double? = null,
     var powerCadence: Float? = null,
