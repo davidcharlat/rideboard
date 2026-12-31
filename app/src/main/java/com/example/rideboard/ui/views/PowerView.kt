@@ -918,10 +918,10 @@ private fun PowerViewScreen2(
 
             val buttonSize = 20.dp
             val buttonSpace = 28.dp // 20 dp pour le bouton + marge éventuelle
-            val availableWidthPx = with(LocalDensity.current) { maxWidth.toPx() }
+            val availableWidthPx = with(LocalDensity.current) { (maxWidth - buttonSpace - buttonSize).toPx() }
             val availableHeightPx = with(LocalDensity.current) { maxHeight.toPx() }
             val textToPrint = screenValues.smoothedPowerPercentRightLeft?.let {
-                "%.1f %%  balance G/D %.1f %%".format(it, 100.0 - it)
+                "%.1f %%  balance G/D %.1f %%".format(100.0 - it, it)
             } ?: " "
             val maxValueFont = with(LocalDensity.current) { (availableHeightPx * 0.65f).toSp() }
             val valueFont = computeFontSize(
@@ -946,7 +946,7 @@ private fun PowerViewScreen2(
             )
 
             Button(
-                onClick = { GpsBuffer.getLast()?.gpsPointStringToReset = "TotalPower" },
+                onClick = { GpsBuffer.getLast()?.gpsPointStringToReset = "BalancePower" },
                 modifier = Modifier
                     .size(buttonSize)
                     .align(Alignment.CenterEnd),
