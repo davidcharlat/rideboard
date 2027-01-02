@@ -41,6 +41,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -352,17 +354,6 @@ fun RideContent(
             delay(1000.milliseconds)
         }
     }
-    /*val configuration = LocalConfiguration.current
-    //val primFont = android.view.WindowMetrics.getBounds
-    val primaryFont = (configuration.screenHeightDp/25).sp
-    val secondaryFont = (configuration.screenHeightDp/40).sp */
-    val density = LocalDensity.current
-    val screenHeightDp = with(density) {
-        LocalWindowInfo.current.containerSize.height.toDp().value
-    }
-    val metricCardHeightDp = ((screenHeightDp - 34)/11f) - 4f
-    val primaryFont = (metricCardHeightDp / 2).sp
-    val secondaryFont = (metricCardHeightDp / 3).sp
 
     Column(
         modifier = if (isRecording) {
@@ -527,10 +518,8 @@ fun RideContent(
                     modifier = Modifier.weight(1f),
                     //title = "Vitesse",
                     primaryValues = listOf("%.1f km/h".format(screenValues.speed * 3.6)),
-                    primaryFont = primaryFont,
                     isToggleBlocked = isToggleBlocked,
                     isRecording = isRecording,
-                    secondaryFont = secondaryFont,
                     secondaryValues = listOf("Moy %.1f".format((screenValues.averageSpeed?:0.0) * 3.6),
                     "Max %.1f".format(screenValues.maxSpeed * 3.6)),
                     onClick = { zoomedCard = "Speed" }
@@ -540,10 +529,8 @@ fun RideContent(
                     modifier = Modifier.weight(1f),
                    // title = "Date et Heure",
                     primaryValues = listOf(formatTime(currentTime)),
-                    primaryFont = primaryFont,
                     isToggleBlocked = isToggleBlocked,
                     isRecording = isRecording,
-                    secondaryFont = secondaryFont,
                     secondaryValues = listOf(formatDate(currentTime)),
                     onClick = { zoomedCard = "Time" }
                 )
@@ -559,10 +546,8 @@ fun RideContent(
                     modifier = Modifier.weight(1f),
                     //title = "Durée / Distance",
                     primaryValues = listOf(formatDuration(screenValues.durationSeconds.toInt())),
-                    primaryFont = primaryFont,
                     isToggleBlocked = isToggleBlocked,
                     isRecording = isRecording,
-                    secondaryFont = secondaryFont,
                     secondaryValues = listOf("%.2f km".format(screenValues.distance / 1000.0)),
                     onClick = { zoomedCard = "DurationDistance" }
                 )
@@ -571,10 +556,8 @@ fun RideContent(
                     modifier = Modifier.weight(1f),
                     //title = "Altitude",
                     primaryValues = listOf("%.1f m".format(screenValues.altitude)),
-                    primaryFont = primaryFont,
                     isToggleBlocked = isToggleBlocked,
                     isRecording = isRecording,
-                    secondaryFont = secondaryFont,
                     secondaryValues = listOf("Min %.1f".format(screenValues.minAltitude),
                     "Max %.1f".format(screenValues.maxAltitude)),
                     onClick = { zoomedCard = "Altitude" }
@@ -591,10 +574,8 @@ fun RideContent(
                     modifier = Modifier.weight(1f),
                     //title = "Pente",
                     primaryValues = listOf("%.1f ".format(screenValues.slope) + " %  " + screenValues.screenValueString),
-                    primaryFont = primaryFont,
                     isToggleBlocked = isToggleBlocked,
                     isRecording = isRecording,
-                    secondaryFont = secondaryFont,
                     secondaryValues = listOf("Min %.1f".format(screenValues.minSlope),
                     "Max %.1f".format(screenValues.maxSlope)),
                     onClick = { zoomedCard = "Slope" }
@@ -605,8 +586,6 @@ fun RideContent(
                     isToggleBlocked = isToggleBlocked,
                     isRecording = isRecording,
                     primaryValues = listOf("%.1f m".format(screenValues.elevationGain)),
-                    primaryFont = primaryFont,
-                    secondaryFont = secondaryFont,
                     secondaryValues = listOf("dénivelé cumulé"),
                     onClick = { zoomedCard = "Elevation" }
                 )
@@ -622,8 +601,6 @@ fun RideContent(
                     isToggleBlocked = isToggleBlocked,
                     isRecording = isRecording,
                     primaryValues = listOf(screenValues.directionString),
-                    primaryFont = primaryFont,
-                    secondaryFont = secondaryFont,
                     secondaryValues = listOf("direction"),
                     onClick = { 
                         if (zoomedCard != null) zoomedCard = null 
@@ -636,8 +613,6 @@ fun RideContent(
                     //title = "vertical speed+",
                     primaryValues = listOf("↑: " + if (unit == VerticalSpeedUnit.METERS_PER_HOUR) "%.0f %s".format(screenValues.verticalSpeed * unit.factor, unit.label)
                         else "%.2f %s".format(screenValues.verticalSpeed * unit.factor, unit.label)),
-                    primaryFont = primaryFont,
-                    secondaryFont = secondaryFont,
                     secondaryValues = if (unit == VerticalSpeedUnit.METERS_PER_HOUR)listOf("%.0f ".format(10.0 * (screenValues.minVerticalSpeed * unit.factor/10.0 + 0.5).toInt()), " %.0f".format(10.0 * (screenValues.maxVerticalSpeed * unit.factor/10.0 + 0.5).toInt()))
                     else listOf("%.2f ".format(screenValues.minVerticalSpeed * unit.factor), " %.2f".format(screenValues.maxVerticalSpeed * unit.factor)),
                     onClick = { zoomedCard = "VerticalSpeed" },
@@ -655,89 +630,73 @@ fun MetricCard(
     isToggleBlocked: Boolean,
     isRecording: Boolean,
     primaryValues: List<String>,
-    primaryFont: TextUnit,
-    secondaryFont: TextUnit,
     secondaryValues: List<String>,
     onClick: () -> Unit = {}
 ) {
-    val textMeasurer = rememberTextMeasurer()
-
     Card(
-        modifier = modifier
-            .padding(0.dp)
-            .fillMaxHeight(),
+        modifier = modifier.fillMaxHeight(),
         shape = RectangleShape,
         colors = CardDefaults.cardColors(containerColor = if (!isRecording) Color.Red else Color.Black),
         onClick = onClick
     ) {
-
-        Column(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .border(1.dp, Color.DarkGray)
-                .padding(0.dp),
-            verticalArrangement = Arrangement.spacedBy(1.dp, Alignment.CenterVertically)
         ) {
+            val cardHeight = maxHeight
+            val widthPx = constraints.maxWidth.toFloat()
 
-            // ---------------- PRIMARY ----------------
-            BoxWithConstraints {
-                val widthPerValuePx = this.constraints.maxWidth.toFloat() / max(1, primaryValues.size)
-                val heightPx = this.constraints.maxHeight
-
-                val font = computeFontSize(
-                    textMeasurer = textMeasurer,
-                    values = primaryValues,
-                    availableWidthPx = widthPerValuePx,
-                    maxFontSize = primaryFont, //((6*heightPx)/10).sp,
-                    minFontSize = secondaryFont, //((4*heightPx)/10).sp
-                )
-
-                Row(Modifier.fillMaxWidth()) {
-
-                    primaryValues.forEach {
-
-                        Text(
-                            text = it,
-                            fontSize = font,
-                            modifier = Modifier.weight(1f),
-                            textAlign = TextAlign.Center,
-                            color = Color.White
-                        )
-                    }
-                }
-            }
-
-            // ---------------- SECONDARY ----------------
-            BoxWithConstraints {
-                val widthPerValuePx = this.constraints.maxWidth.toFloat() / max(1, secondaryValues.size)
-                val heightPx = this.constraints.maxHeight
-
-                val font = computeFontSize(
-                    textMeasurer = textMeasurer,
-                    values = secondaryValues,
-                    availableWidthPx = widthPerValuePx,
-                    maxFontSize = secondaryFont,//((4*heightPx)/10).sp,
-                    minFontSize = 6.sp
-                )
-
-                Row(Modifier.fillMaxWidth()) {
-
-                    secondaryValues.forEach {
-
-                        Text(
-                            text = it,
-                            fontSize = font,
-                            modifier = Modifier.weight(1f),
-                            textAlign = TextAlign.Center,
-                            color = Color.White
-                        )
-                    }
-                }
+            Column(Modifier.fillMaxSize()) {
+                FittedRow(primaryValues, widthPx, cardHeight * 0.56f, Modifier.weight(0.6f))
+                FittedRow(secondaryValues, widthPx, cardHeight * 0.37f, Modifier.weight(0.4f))
             }
         }
     }
 }
 
+@Composable
+private fun FittedRow(
+    values: List<String>,
+    widthPx: Float,
+    maxFontHeight: Dp,
+    modifier: Modifier
+) {
+    val textMeasurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+
+    val font = computeFontSize(
+        textMeasurer = textMeasurer,
+        values = values,
+        availableWidthPx = widthPx / max(1, values.size),
+        maxFontSize = with(density) { maxFontHeight.toSp() },
+        minFontSize = with(density) { 6.dp.toSp() }
+    )
+
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        values.forEach {
+            Text(
+                text = it,
+                style = TextStyle(
+                    fontSize = font,
+                    lineHeight = 1.15.em,
+                    lineHeightStyle = LineHeightStyle(
+                        alignment = LineHeightStyle.Alignment.Center,
+                        trim = LineHeightStyle.Trim.None
+                    )
+                ),
+                maxLines = 1,
+                softWrap = false,
+                textAlign = TextAlign.Center,
+                color = Color.White,
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+}
 @Composable
 fun RideBottomBar(
     isntOver: Boolean,
